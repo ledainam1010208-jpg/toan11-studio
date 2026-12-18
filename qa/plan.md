@@ -1,0 +1,4 @@
+# Toán 11 Studio · Bảng dạy trực tiếp
+Giáo viên cần mở được một bài, chiếu mô hình và từng bước giải, ghi chú, kiểm tra mức hiểu. Giữ bốn công cụ của bản gốc. Lấy hình học làm màn hình đầu. Ở trang cũ thanh trên xuống nhiều dòng, bảng bên lặp nội dung và số liệu đè nét vẽ. Dùng bảng chấm sáng, nét tím rõ khi chiếu, điều khiển trực tiếp, bảng bài giảng và ghi chú theo ngữ cảnh. Bổ sung luyện tập theo chủ đề.
+- 1440x900 đặt cạnh nhau, thu gọn được. 768x1024 và 375x812 ưu tiên vùng tương tác, tiếp đến bài giảng trong luồng cuộn. Không tràn ngang. Hỗ trợ tối và bàn phím.
+- Tải công cụ có thông báo. Đề trống hướng tới bài mẫu. Biểu thức lỗi phải cho nhập lại. Đề chỉ khớp một phần phải báo phần đã nhận. Khi dựng thành công, xem hình và cho phép hoàn tác. Nếu trình duyệt chặn toàn màn hình vẫn có chế độ tập trung và nút thoát.

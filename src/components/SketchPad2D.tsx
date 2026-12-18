@@ -1,21 +1,9 @@
+import { download, useSaved } from '../storage';
+import { Download, Redo2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Circle,
-  Grid,
-  Minus,
-  PenTool,
-  Sparkles,
-  Trash2,
-  Triangle,
-  Undo2,
-  Square,
-} from 'lucide-react';
+import { Circle, Grid, Minus, PenTool, Sparkles, Trash2, Triangle, Undo2, Square } from 'lucide-react';
 import type { BoardTheme } from '../geometry/types';
-import {
-  recognizeAndBeautifyStroke,
-  type Pt2D,
-  type RecognizedShape,
-} from '../math/sketchRecognizer';
+import { recognizeAndBeautifyStroke, type Pt2D, type RecognizedShape } from '../math/sketchRecognizer';
 
 interface SketchPad2DProps {
   theme: BoardTheme;
@@ -24,24 +12,25 @@ interface SketchPad2DProps {
 const COLORS = [
   { hex: '#f1f5f9', darkOnly: true, label: 'Trắng phấn' },
   { hex: '#0f172a', lightOnly: true, label: 'Đen mực' },
-  { hex: '#facc15', label: 'Vàng' },
-  { hex: '#38bdf8', label: 'Xanh dương' },
+  { hex: '#dd8922', label: 'Vàng' },
+  { hex: '#7652ef', label: 'Xanh dương' },
   { hex: '#fb7185', label: 'Đỏ san hô' },
-  { hex: '#34d399', label: 'Xanh ngọc' },
+  { hex: '#069978', label: 'Xanh ngọc' },
 ];
 
 export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const [shapes, setShapes] = useState<RecognizedShape[]>([]);
+  const [shapes, setShapes, saved] = useSaved<RecognizedShape[]>('sketch', []);
+  const [redo, setRedo] = useState<RecognizedShape[]>([]);
   const [autoBeautify, setAutoBeautify] = useState<boolean>(true);
   const [dashed, setDashed] = useState<boolean>(false);
   const [showGrid, setShowGrid] = useState<boolean>(true);
   const [showAxes, setShowAxes] = useState<boolean>(false);
-  const [activeColor, setActiveColor] = useState<string>('#38bdf8');
+  const [activeColor, setActiveColor] = useState<string>('#7652ef');
   const [lastRecognizedMsg, setLastRecognizedMsg] = useState<string>(
-    'Vẽ phác đoạn thẳng, đường tròn, tam giác hoặc hình vuông bằng chuột — thả tay ra web tự nắn chuẩn!'
+    'Vẽ một hình rồi thả tay để tự chỉnh nét.'
   );
 
   const drawingPointsRef = useRef<Pt2D[] | null>(null);
@@ -81,7 +70,8 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isDark = theme === 'chalkboard';
-      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = isDark ? '#181a2b' : '#ffffff';
+      ctx.fillRect(0, 0, w, h);
 
       // 1. Lưới ô ly nhẹ
       if (showGrid) {
@@ -268,6 +258,7 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
     setPreviewStroke(null);
 
     if (raw.length < 3) return;
+    setRedo([]);
     const existing = collectExistingVertices(shapes);
     const shape = recognizeAndBeautifyStroke(raw, {
       id: `sk-${Date.now()}`,
@@ -295,13 +286,11 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
     const h = containerRef.current?.clientHeight ?? 460;
     const cx = w / 2;
     const cy = h / 2;
+    setRedo([]);
     const id = `stamp-${Date.now()}`;
 
     if (kind === 'circle') {
-      setShapes((prev) => [
-        ...prev,
-        { id, kind: 'circle', cx, cy, r: 95, color: activeColor, dashed },
-      ]);
+      setShapes((prev) => [...prev, { id, kind: 'circle', cx, cy, r: 95, color: activeColor, dashed }]);
       setLastRecognizedMsg('Đã chèn nhanh: Đường tròn tâm O.');
     } else if (kind === 'triangle') {
       setShapes((prev) => [
@@ -345,12 +334,10 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
     }
   }
 
-  const palette = COLORS.filter((c) =>
-    theme === 'chalkboard' ? !c.lightOnly : !c.darkOnly
-  );
+  const palette = COLORS.filter((c) => (theme === 'chalkboard' ? !c.lightOnly : !c.darkOnly));
 
   return (
-    <section className="flex h-full flex-col bg-[var(--bg-canvas)] overflow-hidden">
+    <section className="sketch-studio flex h-full flex-col bg-[var(--bg-canvas)] overflow-hidden">
       {/* Thanh công cụ vẽ tay thông minh */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -364,7 +351,7 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
             }`}
           >
             {autoBeautify ? <Sparkles className="h-3.5 w-3.5" /> : <PenTool className="h-3.5 w-3.5" />}
-            {autoBeautify ? 'Tự chỉnh hình chuẩn: BẬT' : 'Nét vẽ tay tự do'}
+            {autoBeautify ? 'Tự chỉnh nét' : 'Nét vẽ tay tự do'}
           </button>
 
           <button
@@ -448,17 +435,37 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
 
           <button
             type="button"
-            onClick={() => setShapes((prev) => prev.slice(0, -1))}
+            onClick={() => {
+              setRedo([...redo, shapes[shapes.length - 1]]);
+              setShapes(shapes.slice(0, -1));
+            }}
             disabled={shapes.length === 0}
             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
             title="Hoàn tác nét vừa vẽ"
           >
             <Undo2 className="h-3.5 w-3.5" />
           </button>
+          <button
+            title="Làm lại nét vẽ"
+            disabled={!redo.length}
+            onClick={() => {
+              setShapes([...shapes, redo[redo.length - 1]]);
+              setRedo(redo.slice(0, -1));
+            }}
+          >
+            <Redo2 size={16} />
+          </button>
+          <button
+            title="Tải bảng vẽ PNG"
+            onClick={() => download(canvasRef.current!.toDataURL(), 'bang.png')}
+          >
+            <Download size={16} />
+          </button>
 
           <button
             type="button"
             onClick={() => {
+              setRedo([...redo, ...shapes.slice().reverse()]);
               setShapes([]);
               setLastRecognizedMsg('Đã xóa sạch bảng vẽ.');
             }}
@@ -478,10 +485,12 @@ export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          aria-label="Bảng vẽ tự do"
           className="h-full w-full touch-none cursor-crosshair"
         />
         <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 px-3 py-1.5 text-xs text-[var(--text-secondary)] backdrop-blur-sm">
-          {lastRecognizedMsg}
+          {saved ? lastRecognizedMsg : 'Không lưu được trên máy. Hãy tải bảng vẽ PNG.'}
         </div>
       </div>
     </section>

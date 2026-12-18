@@ -19,11 +19,7 @@ interface Stroke {
   points: { x: number; y: number }[];
 }
 
-export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
-  tool,
-  penColor,
-  clearSignal,
-}) => {
+export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({ tool, penColor, clearSignal }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<Stroke[]>([]);
   const activeStrokeRef = useRef<Stroke | null>(null);
@@ -47,19 +43,21 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
     function resize() {
       if (!canvas) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
+      canvas.width = Math.floor(canvas!.clientWidth * dpr);
+      canvas.height = Math.floor(canvas!.clientHeight * dpr);
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
     resize();
-    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(() => {
+      resize();
+      ensureLoop();
+    });
+    observer.observe(canvas);
 
     function draw() {
       if (!ctx) return;
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      ctx.clearRect(0, 0, canvas!.clientWidth, canvas!.clientHeight);
 
       // 1. Vẽ các nét bút ghi chú đang lưu
       for (const stroke of strokesRef.current) {
@@ -116,7 +114,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
         ctx.restore();
       }
 
-      if (tool === 'laser' || trail.length > 0 || activeStrokeRef.current) {
+      if (trail.length > 0 || activeStrokeRef.current) {
         rafRef.current = requestAnimationFrame(draw);
       } else {
         rafRef.current = 0;
@@ -133,23 +131,24 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
     draw();
 
     const onPointerDown = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
       if (tool === 'pen') {
-        const stroke: Stroke = { color: penColor, points: [{ x: e.clientX, y: e.clientY }] };
+        const stroke: Stroke = { color: penColor, points: [{ x: e.offsetX, y: e.offsetY }] };
         strokesRef.current.push(stroke);
         activeStrokeRef.current = stroke;
         ensureLoop();
       } else if (tool === 'laser') {
-        laserTrailRef.current.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+        laserTrailRef.current.push({ x: e.offsetX, y: e.offsetY, t: performance.now() });
         ensureLoop();
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       if (tool === 'pen' && activeStrokeRef.current) {
-        activeStrokeRef.current.points.push({ x: e.clientX, y: e.clientY });
+        activeStrokeRef.current.points.push({ x: e.offsetX, y: e.offsetY });
         ensureLoop();
       } else if (tool === 'laser') {
-        laserTrailRef.current.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+        laserTrailRef.current.push({ x: e.offsetX, y: e.offsetY, t: performance.now() });
         ensureLoop();
       }
     };
@@ -159,14 +158,18 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
 
     return () => {
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
+      activeStrokeRef.current = null;
+      rafRef.current = 0;
       canvas.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [tool, penColor, clearSignal]);
@@ -176,7 +179,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 z-40"
+      className="absolute inset-0 w-full h-full"
       style={{
         pointerEvents: active ? 'auto' : 'none',
         cursor: tool === 'pen' ? 'crosshair' : tool === 'laser' ? 'none' : 'default',

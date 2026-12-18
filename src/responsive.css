@@ -1,0 +1,746 @@
+.other-tools {
+  height: 54px;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 0 14px;
+}
+.other-tools .palette {
+  flex-direction: row;
+  background: none;
+  position: static;
+  transform: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.other-tools .palette i {
+  height: 20px;
+  width: 1px;
+}
+.other-tools .swatch {
+  width: 28px;
+}
+.other-tools .palette button {
+  height: 34px;
+}
+.work canvas[aria-hidden] {
+  position: absolute;
+  z-index: 4;
+  touch-action: none;
+}
+.work:has(.scene) .surface:has(.geometry) {
+  container-type: normal;
+}
+.geometry {
+  container-type: inline-size;
+}
+.scene:has(.palette) {
+  isolation: auto;
+}
+.work:has(.geometry) .palette,
+.guide.prompt {
+  z-index: 5;
+}
+.surface [class*='text-slate-950'][class*='bg-[var(--accent)]'] {
+  background: var(--primary);
+  color: white;
+}
+.surface .text-amber-300,
+.surface .text-amber-400 {
+  color: var(--chalk-yellow);
+}
+.surface .text-rose-400 {
+  color: var(--chalk-coral);
+}
+.surface .text-sky-400 {
+  color: var(--accent);
+}
+.surface .text-emerald-400 {
+  color: var(--chalk-mint);
+}
+:is(.graph-studio, .trig-studio, .sketch-studio) button {
+  min-height: 33px;
+  border-radius: 8px;
+}
+:is(.graph-studio, .trig-studio, .sketch-studio) button:hover {
+  outline: 1px solid var(--accent);
+}
+:is(.graph-studio, .sketch-studio) > div:not(.relative) {
+  padding: 12px 16px;
+  gap: 10px;
+}
+.sketch-studio button.rounded-full {
+  min-height: 19px;
+  width: 19px;
+  margin: 3px;
+  border-radius: 50%;
+}
+.sketch-studio .relative > div {
+  max-width: calc(100% - 24px);
+}
+.trig-studio,
+.graph-studio {
+  background: var(--bg-panel);
+}
+.trig-studio .grid > * {
+  min-width: 0;
+}
+.trig-studio .flex {
+  flex-wrap: wrap;
+}
+.trig-studio .flex-col {
+  flex-wrap: nowrap;
+}
+.trig-studio .katex {
+  white-space: normal;
+}
+.trig-studio .katex-html {
+  display: block;
+  overflow: auto;
+}
+.trig-studio > .grid {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.trig-studio > .grid > div {
+  grid-column: auto;
+}
+.trig-studio h3 {
+  text-transform: none;
+  font-size: 14px;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+.graph-studio {
+  background: var(--bg-canvas);
+}
+.graph-plot {
+  display: flex;
+}
+.graph-plot canvas {
+  flex: 1;
+  min-width: 0;
+}
+.graph-studio input[type='text'] {
+  font-size: 15px;
+}
+.graph-studio .results {
+  max-width: 100%;
+}
+.results .grid > div > div {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.graph-studio label {
+  flex-wrap: wrap;
+}
+.practice {
+  height: 100%;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 40px);
+  background: var(--bg-canvas);
+}
+.practice > * {
+  max-width: 890px;
+  margin: auto;
+}
+.quiz-head h2 {
+  font-size: 22px;
+}
+.topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 22px 0;
+}
+.topics button,
+.choices button {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 9px 14px;
+  color: var(--text-secondary);
+  background: var(--bg-panel);
+  font-size: 13px;
+}
+:is(.topics, .choices) button[aria-pressed='true'],
+:is(.topics, .choices) button:enabled:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.exercise {
+  padding: clamp(14px, 3vw, 32px);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+.exercise progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--primary);
+  margin: 14px 0 20px;
+}
+.exercise .stem {
+  margin-top: 12px;
+  font-size: 18px;
+  font-weight: 500;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin: 24px 0;
+}
+.choices button {
+  gap: 14px;
+  text-align: left;
+  opacity: 1;
+  min-height: 60px;
+  font-size: 16px;
+}
+.choices button > span:first-child {
+  font-size: 13px;
+}
+.choices button.correct {
+  color: var(--chalk-mint);
+  border-color: currentColor;
+  background: #08af8115;
+}
+.choices button.incorrect {
+  color: var(--chalk-coral);
+  border-color: currentColor;
+  background: #ee456414;
+}
+.exercise .primary {
+  margin: 18px 0 0 auto;
+}
+.review {
+  margin-top: 18px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+}
+.review b {
+  color: var(--accent);
+}
+@container (max-width:820px) {
+  .geo-toolbar {
+    padding: 0 12px;
+    gap: 2px;
+  }
+  .selectbox select {
+    font-size: 13px;
+  }
+  .construct {
+    padding: 9px 6px;
+  }
+  .construct button {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .guide:not(.prompt) {
+    left: 43%;
+  }
+  .trig-studio > .grid {
+    grid-template-columns: 1fr;
+  }
+  .palette {
+    left: 12px;
+  }
+  .sheet-tabs {
+    gap: 12px;
+  }
+}
+@container (max-width:680px) {
+  .geo-toolbar {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+  .geo-toolbar > button,
+  .zoom button {
+    width: 31px;
+  }
+  .geo-toolbar > i {
+    display: none;
+  }
+  .geo-toolbar .model {
+    flex: 1 1 150px;
+  }
+  .camera {
+    width: 35px;
+    border: 0;
+    margin: 0;
+  }
+  .camera svg:first-child {
+    left: 8px;
+    height: 18px;
+    width: 18px;
+  }
+  .camera svg:last-child {
+    display: none;
+  }
+  .camera select {
+    opacity: 0;
+    padding: 0;
+    height: 36px;
+  }
+  .construct {
+    grid-template-columns: repeat(4, 1fr);
+    padding: 6px;
+  }
+  .construct button {
+    min-height: 53px;
+    gap: 4px;
+  }
+  .construct button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .guide:not(.prompt) {
+    bottom: 12px;
+    left: 13px;
+    transform: none;
+    font-size: 11px;
+  }
+  .guide:not(.prompt) b,
+  .guide:not(.prompt) span:last-child,
+  .axis {
+    display: none;
+  }
+  .zoom {
+    right: 10px;
+    bottom: 10px;
+  }
+  .slice {
+    top: 65px;
+  }
+  .palette {
+    flex-direction: row;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+    gap: 2px;
+    padding: 4px;
+  }
+  .palette button {
+    width: 33px;
+    height: 33px;
+  }
+  .palette button.swatch {
+    width: 28px;
+  }
+  .palette i {
+    width: 1px;
+    height: 22px;
+  }
+  .prompt {
+    top: 62px;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .prompt strong {
+    display: none;
+  }
+  .prompt + .slice,
+  .scene:has(.prompt) .slice {
+    top: auto;
+    bottom: 58px;
+  }
+  .choices {
+    grid-template-columns: 1fr;
+  }
+  .graph-studio {
+    overflow: auto;
+  }
+  .graph-studio > div {
+    flex-shrink: 0;
+  }
+  .graph-plot {
+    display: block;
+    flex: none;
+    height: auto;
+  }
+  .graph-plot canvas {
+    height: 290px !important;
+  }
+  .graph-plot .results {
+    position: static;
+    width: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+@media (max-width: 1180px) {
+  .top {
+    padding: 0 16px;
+    gap: 9px;
+  }
+  .top h1 {
+    font-size: 18px;
+    letter-spacing: -0.8px;
+  }
+  .top h1 img {
+    width: 31px;
+    margin-right: 6px;
+  }
+  nav {
+    gap: 14px;
+  }
+  nav button {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .utilities i {
+    display: none;
+  }
+  .sheet-tabs {
+    gap: 16px;
+    padding: 0 15px;
+  }
+  .utilities .primary {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 1040px) {
+  nav {
+    gap: 10px;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  .top h1 span {
+    display: none;
+  }
+}
+@media (max-width: 959px) {
+  .top {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 10px;
+    gap: 6px;
+  }
+  .top h1 span {
+    display: inline;
+  }
+  nav {
+    height: 50px;
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-around;
+  }
+  nav button {
+    font-size: 13px;
+  }
+  .workspace {
+    height: auto;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px;
+    min-height: 0;
+  }
+  .resize {
+    display: none;
+  }
+  .work {
+    height: max(590px, 72dvh);
+    flex: none;
+  }
+  .sheet {
+    width: 100%;
+  }
+  .sheet-body {
+    --inner: 20px;
+  }
+  .sheet-tabs {
+    height: 56px;
+  }
+  .workspace:is(.quiz, .trig, .graph) .work {
+    height: auto;
+  }
+  .workspace:is(.quiz, .trig, .graph) :is(.surface, .practice, .trig-studio, .graph-studio) {
+    height: auto;
+    flex: auto;
+    overflow: visible;
+  }
+  .graph-plot {
+    flex: none;
+    min-height: 300px;
+  }
+  .workspace.quiz .work {
+    min-height: 75dvh;
+  }
+  .presenting .work {
+    height: calc(100dvh - 120px);
+  }
+}
+@media (max-width: 600px) {
+  .top {
+    padding: 10px 10px 0;
+  }
+  .top h1 {
+    font-size: 17px;
+  }
+  .top h1 img {
+    width: 28px;
+    height: 28px;
+  }
+  .utilities {
+    gap: 0;
+  }
+  .utilities button:not(.primary) {
+    width: 32px;
+  }
+  .utilities .primary {
+    font-size: 12px;
+    gap: 6px;
+    padding: 0 10px;
+    height: 36px;
+  }
+  nav {
+    gap: 0;
+    height: 56px;
+    justify-content: space-between;
+  }
+  nav button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    flex: 1;
+    padding: 0;
+  }
+  nav button span {
+    display: none;
+  }
+  nav small {
+    display: block;
+    font-size: inherit;
+  }
+  .workspace {
+    padding: 9px;
+    gap: 12px;
+  }
+  .work,
+  .sheet {
+    border-radius: 14px;
+  }
+  .work {
+    height: max(588px, calc(90dvh - 118px));
+  }
+  .other-tools {
+    padding: 0 6px;
+    gap: 0;
+  }
+  .other-tools .palette {
+    gap: 1px;
+  }
+  .other-tools .palette button {
+    width: 30px;
+  }
+  .other-tools .palette .swatch {
+    width: 25px;
+  }
+  .sheet-body {
+    --inner: 16px;
+  }
+  .sheet-tabs {
+    gap: 22px;
+  }
+  .question,
+  .notes {
+    padding-top: 12px;
+  }
+  .quiz-head h2 {
+    font-size: 17px;
+  }
+  .topics {
+    padding: 14px 0;
+    gap: 6px;
+  }
+  .topics button {
+    font-size: 11px;
+    padding: 7px;
+  }
+  .exercise .heading {
+    font-size: 12px;
+  }
+  .exercise .stem {
+    font-size: 16px;
+  }
+  .practice,
+  .trig-studio {
+    padding: 12px;
+  }
+  .trig-studio .grid .flex-col {
+    padding: 8px;
+  }
+  .graph-studio input[type='range'] {
+    max-width: 118px;
+  }
+  :is(.graph-studio, .sketch-studio) > div:not(.relative) {
+    padding: 9px;
+  }
+  .geo-toolbar > button {
+    width: 29px;
+  }
+  .geo-toolbar .model {
+    flex-basis: 122px;
+  }
+  .geo-toolbar:first-child .model select {
+    font-size: 12px;
+    padding-left: 4px;
+    padding-right: 16px;
+  }
+  .geo-toolbar .model svg:first-child {
+    display: none;
+  }
+  .geo-toolbar .model svg:last-child {
+    right: 0;
+  }
+  .presenting .workspace {
+    padding: 0;
+  }
+}
+@media (max-width: 389px) {
+  .top h1 span {
+    display: none;
+  }
+  .geo-toolbar .model {
+    flex-basis: 105px;
+  }
+  .geo-toolbar > button[title='Xóa nét dựng'] {
+    display: none;
+  }
+  nav button {
+    font-size: 10px;
+  }
+  .other-tools .palette button {
+    width: 26px;
+  }
+  .other-tools .palette .swatch {
+    width: 22px;
+  }
+  .palette .swatch span {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.sheet-tabs button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.sheet-body {
+  padding-bottom: 16px;
+}
+.other-tools .palette button.swatch {
+  min-width: 25px;
+}
+.guide.prompt {
+  max-width: calc(100% - 24px);
+}
+.slice {
+  top: auto;
+  bottom: 70px;
+}
+.graph-plot {
+  min-height: 220px;
+}
+.graph-plot canvas {
+  display: block;
+  object-fit: fill;
+}
+.graph-studio .results {
+  overflow-wrap: anywhere;
+}
+.graph-studio .results > div:first-child {
+  flex-wrap: wrap;
+}
+@media (min-width: 960px) and (max-height: 864px) {
+  .question {
+    padding-top: 12px;
+  }
+  .problem {
+    margin: 6px 0 10px;
+  }
+  .problem textarea {
+    min-height: 96px;
+    line-height: 1.67;
+    padding: 10px 22px 10px 13px;
+  }
+  .steps {
+    margin: 16px 0 12px;
+    padding-top: 12px;
+  }
+  .step button {
+    min-height: 44px;
+    padding: 7px 2px;
+  }
+  .step:not(:last-child):after {
+    top: 36px;
+    bottom: -8px;
+  }
+  .tip {
+    padding: 12px;
+  }
+  .pager {
+    padding: 9px 18px;
+  }
+}
+@media (max-width: 600px) {
+  .sheet-body textarea,
+  .quick input,
+  .graph-studio input[type='text'] {
+    font-size: 16px;
+  }
+  .geo-toolbar .model {
+    flex: 1;
+  }
+  .geo-toolbar > span {
+    flex: 0;
+  }
+  .geo-toolbar > button[title='Xóa nét dựng'] {
+    display: grid;
+  }
+  .geo-toolbar {
+    gap: 0;
+    padding: 7px;
+  }
+  .geo-toolbar > button {
+    width: 27px;
+  }
+  .camera {
+    width: 29px;
+  }
+  .camera svg:first-child {
+    left: 5px;
+  }
+  .geo-toolbar .model select {
+    padding-left: 0;
+  }
+  .graph-plot {
+    min-height: 0;
+  }
+}
+@media (max-width: 359px) {
+  .geo-toolbar > .model {
+    flex: 1 1 100%;
+  }
+  .geo-toolbar {
+    justify-content: space-between;
+  }
+  .other-tools {
+    padding: 0 2px;
+  }
+  .other-tools > button {
+    width: 28px;
+  }
+}

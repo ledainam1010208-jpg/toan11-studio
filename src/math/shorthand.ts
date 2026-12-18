@@ -83,10 +83,10 @@ export function convertMathShorthand(raw: string): string {
   out = out.replace(/\bcon\b/gi, '\\subset ');
 
   // Hằng số & góc
-  out = out.replace(/\bpi\b/gi, '\\pi');
-  out = out.replace(/\balpha\b/gi, '\\alpha');
-  out = out.replace(/\bbeta\b/gi, '\\beta');
-  out = out.replace(/\bphi\b/gi, '\\varphi');
+  out = out.replace(/(?<!\\)\bpi\b/gi, '\\pi');
+  out = out.replace(/(?<!\\)\balpha\b/gi, '\\alpha');
+  out = out.replace(/(?<!\\)\bbeta\b/gi, '\\beta');
+  out = out.replace(/(?<!\\)\bphi\b/gi, '\\varphi');
   out = out.replace(/\bdeg\b/gi, '^\\circ');
   out = out.replace(/\binf\b/gi, '\\infty');
 
@@ -147,7 +147,7 @@ export function renderKatexSafe(latex: string, displayMode = false): string {
       trust: false,
     });
   } catch {
-    return latex;
+    return latex.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
 }
 

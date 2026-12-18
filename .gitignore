@@ -7,3 +7,9 @@ dist/
 .DS_Store
 
 .vercel
+
+/Toan11-Studio.html
+/Toan11-*.zip
+/Toan11-*.patch
+/qa/*.png
+/qa/*.json

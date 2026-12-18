@@ -100,7 +100,7 @@ export const SOLID_PRESETS: Record<SolidPresetId, SolidDefinition> = {
       B: [1.4, 0, -1.2],
       C: [1.4, 0, 1.6],
       D: [-1.4, 0, 1.6],
-      S: [-1.4, 3.1, -1.2],
+      S: [-1.4, 2.8, -1.2],
     },
     rawFaces: [
       ['A', 'B', 'C', 'D'],
@@ -125,7 +125,7 @@ export const SOLID_PRESETS: Record<SolidPresetId, SolidDefinition> = {
       B: [1.45, 0, -1.45],
       C: [1.45, 0, 1.45],
       D: [-1.45, 0, 1.45],
-      S: [0, 3.15, 0],
+      S: [0, 2.9, 0],
       O: [0, 0, 0],
     },
     rawFaces: [
@@ -135,11 +135,11 @@ export const SOLID_PRESETS: Record<SolidPresetId, SolidDefinition> = {
       ['S', 'C', 'D'],
       ['S', 'D', 'A'],
     ],
-    textbookCamera: [5.0, 3.7, 7.9],
+    textbookCamera: [4.6, 4.8, 8.6],
     defaultAuxSegments: [
-      { id: 'aux-ac', from: 'A', to: 'C', color: '#64748b', dashed: true },
-      { id: 'aux-bd', from: 'B', to: 'D', color: '#64748b', dashed: true },
-      { id: 'aux-so', from: 'S', to: 'O', color: '#facc15', dashed: true },
+      { id: 'aux-ac', from: 'A', to: 'C', color: '#8270d0', dashed: true },
+      { id: 'aux-bd', from: 'B', to: 'D', color: '#8270d0', dashed: true },
+      { id: 'aux-so', from: 'S', to: 'O', color: '#ec722c', dashed: true },
     ],
     defaultRightAngles: [{ vertex: 'O', a: 'S', b: 'C' }],
   }),

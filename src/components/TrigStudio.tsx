@@ -42,7 +42,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
     const w = 360;
     const h = 150;
     const midY = h / 2;
-    const scaleY = 44;
+    const scaleY = 34;
     const segments: string[] = [];
     let current = '';
 
@@ -87,14 +87,14 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
   }
 
   return (
-    <section className="studio-scroll flex h-full flex-col overflow-y-auto bg-[var(--bg-canvas)] p-4 gap-4">
+    <section className="trig-studio studio-scroll flex h-full flex-col overflow-y-auto bg-[var(--bg-canvas)] p-4 gap-4">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Đường tròn lượng giác tương tác */}
         <div className="xl:col-span-7 flex flex-col items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4">
           <div className="mb-2 flex w-full items-center justify-between gap-2">
             <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
               <Compass className="h-4 w-4 text-[var(--accent)]" />
-              Đường Tròn Lượng Giác Sống (kéo trực tiếp điểm M)
+              Đường tròn lượng giác
             </h2>
             <span className="rounded bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--accent)]">
               α = {angleDeg}° = {trig.radLabel}
@@ -108,10 +108,28 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
             onPointerMove={handleCirclePointer}
           >
             {/* Lưới & Trục cos (ngang), sin (dọc) */}
-            <line x1="18" y1={cy} x2="362" y2={cy} stroke={isDark ? '#475569' : '#94a3b8'} strokeWidth="1.4" />
-            <line x1={cx} y1="362" x2={cx} y2="18" stroke={isDark ? '#475569' : '#94a3b8'} strokeWidth="1.4" />
-            <text x="348" y={cy - 8} fill="#38bdf8" fontSize="12" fontWeight="700">cos</text>
-            <text x={cx + 8} y="28" fill="#fb7185" fontSize="12" fontWeight="700">sin</text>
+            <line
+              x1="18"
+              y1={cy}
+              x2="362"
+              y2={cy}
+              stroke={isDark ? '#475569' : '#94a3b8'}
+              strokeWidth="1.4"
+            />
+            <line
+              x1={cx}
+              y1="362"
+              x2={cx}
+              y2="18"
+              stroke={isDark ? '#475569' : '#94a3b8'}
+              strokeWidth="1.4"
+            />
+            <text x="348" y={cy - 8} fill="#38bdf8" fontSize="12" fontWeight="700">
+              cos
+            </text>
+            <text x={cx + 8} y="28" fill="#fb7185" fontSize="12" fontWeight="700">
+              sin
+            </text>
 
             {/* Trục tan (x = 1) và trục cot (y = 1) */}
             <line
@@ -124,7 +142,9 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
               strokeDasharray="4 4"
               opacity="0.55"
             />
-            <text x={cx + R + 5} y="34" fill="#34d399" fontSize="11" fontWeight="700">tan</text>
+            <text x={cx + R + 5} y="34" fill="#34d399" fontSize="11" fontWeight="700">
+              tan
+            </text>
 
             <line
               x1="24"
@@ -136,7 +156,9 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
               strokeDasharray="4 4"
               opacity="0.55"
             />
-            <text x="30" y={cy - R - 6} fill="#facc15" fontSize="11" fontWeight="700">cot</text>
+            <text x="30" y={cy - R - 6} fill="#facc15" fontSize="11" fontWeight="700">
+              cot
+            </text>
 
             {/* Đường tròn đơn vị */}
             <circle
@@ -203,19 +225,42 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
             {/* Kéo dài cắt trục tan & cot */}
             {tanY !== null && (
               <>
-                <line x1={cx} y1={cy} x2={cx + R} y2={tanY} stroke="#34d399" strokeWidth="1.4" opacity="0.8" />
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={cx + R}
+                  y2={tanY}
+                  stroke="#34d399"
+                  strokeWidth="1.4"
+                  opacity="0.8"
+                />
                 <circle cx={cx + R} cy={tanY} r="4.5" fill="#34d399" />
               </>
             )}
             {cotX !== null && (
               <>
-                <line x1={cx} y1={cy} x2={cotX} y2={cy - R} stroke="#facc15" strokeWidth="1.4" opacity="0.8" />
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={cotX}
+                  y2={cy - R}
+                  stroke="#facc15"
+                  strokeWidth="1.4"
+                  opacity="0.8"
+                />
                 <circle cx={cotX} cy={cy - R} r="4.5" fill="#facc15" />
               </>
             )}
 
             {/* Bán kính OM & điểm M */}
-            <line x1={cx} y1={cy} x2={px} y2={py} stroke={isDark ? '#ffffff' : '#0f172a'} strokeWidth="2.4" />
+            <line
+              x1={cx}
+              y1={cy}
+              x2={px}
+              y2={py}
+              stroke={isDark ? '#ffffff' : '#0f172a'}
+              strokeWidth="2.4"
+            />
             <circle cx={px} cy={py} r="7" fill="#f43f5e" stroke="#ffffff" strokeWidth="2" />
             <text
               x={px + (px >= cx ? 10 : -22)}
@@ -233,6 +278,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
             <input
               type="range"
               min={0}
+              aria-label="Góc α"
               max={360}
               step={1}
               value={angleDeg}
@@ -264,19 +310,27 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-xl border border-rose-500/35 bg-[var(--bg-panel)] p-3">
               <div className="text-xs font-semibold text-rose-400">sin(α)</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">{trig.sinText}</div>
+              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">
+                {trig.sinText}
+              </div>
             </div>
             <div className="rounded-xl border border-sky-500/35 bg-[var(--bg-panel)] p-3">
               <div className="text-xs font-semibold text-sky-400">cos(α)</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">{trig.cosText}</div>
+              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">
+                {trig.cosText}
+              </div>
             </div>
             <div className="rounded-xl border border-emerald-500/35 bg-[var(--bg-panel)] p-3">
               <div className="text-xs font-semibold text-emerald-400">tan(α)</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">{trig.tanText}</div>
+              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">
+                {trig.tanText}
+              </div>
             </div>
             <div className="rounded-xl border border-amber-500/35 bg-[var(--bg-panel)] p-3">
               <div className="text-xs font-semibold text-amber-400">cot(α)</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">{trig.cotText}</div>
+              <div className="mt-1 font-mono text-xl font-bold text-[var(--text-primary)]">
+                {trig.cotText}
+              </div>
             </div>
           </div>
 
@@ -284,7 +338,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--chalk-yellow)]">
-                Chấm họ nghiệm PT lượng giác
+                Nghiệm phương trình
               </h3>
               {eqMode !== 'none' && (
                 <button
@@ -302,7 +356,10 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setEqMode(k)}
+                  onClick={() => {
+                    setEqMode(k);
+                    if (Math.abs(eqVal) > 1.2) setEqVal(0.5);
+                  }}
                   className={`rounded-md px-2.5 py-1 font-mono text-xs font-semibold cursor-pointer ${
                     eqMode === k
                       ? 'bg-amber-400 text-slate-950'
@@ -317,7 +374,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
             {eqMode !== 'none' && eqSol && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[var(--text-secondary)]">Giá trị m:</span>
+                  <span className="text-[var(--text-secondary)]">m = {Number(eqVal.toFixed(4))}</span>
                   <div className="flex gap-1">
                     {[
                       { l: '-1', v: -1 },
@@ -341,6 +398,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
                 </div>
                 <input
                   type="range"
+                  aria-label="Giá trị m"
                   min={eqMode === 'sin' || eqMode === 'cos' ? -1.2 : -2}
                   max={eqMode === 'sin' || eqMode === 'cos' ? 1.2 : 2}
                   step={0.05}
@@ -349,7 +407,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
                   className="w-full accent-amber-400 cursor-pointer"
                 />
                 <div className="rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-sm">
-                  <MathText text={`$${eqSol.formulaLatex}$`} />
+                  <MathText text={'$' + eqSol.formulaLatex + '$' + (eqSol.valid ? ' (k ∈ ℤ)' : '')} />
                 </div>
               </div>
             )}
@@ -359,7 +417,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold tracking-wide text-[var(--accent)]">
-                ĐỒ THỊ <span className="font-mono normal-case">y = A · {waveFunc}(ωx)</span>
+                Đồ thị <span className="font-mono normal-case">y = A · {waveFunc}(ωx)</span>
               </h3>
               <div className="flex gap-1">
                 {(['sin', 'cos', 'tan'] as const).map((fn) => (
@@ -379,17 +437,34 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
               </div>
             </div>
 
-            <svg viewBox="0 0 360 150" className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-              <line x1="0" y1="75" x2="360" y2="75" stroke={isDark ? '#475569' : '#94a3b8'} strokeWidth="1" />
-              <line x1="180" y1="0" x2="180" y2="150" stroke={isDark ? '#475569' : '#94a3b8'} strokeWidth="1" />
+            <svg
+              viewBox="0 0 360 150"
+              className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+            >
+              <line
+                x1="0"
+                y1="75"
+                x2="360"
+                y2="75"
+                stroke={isDark ? '#475569' : '#94a3b8'}
+                strokeWidth="1"
+              />
+              <line
+                x1="180"
+                y1="0"
+                x2="180"
+                y2="150"
+                stroke={isDark ? '#475569' : '#94a3b8'}
+                strokeWidth="1"
+              />
               {wavePath.map((d, i) => (
-                <path key={i} d={d} fill="none" stroke="#38bdf8" strokeWidth="2.2" />
+                <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.2" />
               ))}
             </svg>
 
             <div className="grid grid-cols-2 gap-3 text-xs text-[var(--text-secondary)]">
               <label className="flex flex-col gap-1">
-                <span>Biên độ A = {amp.toFixed(1)}</span>
+                <span>Hệ số A = {amp.toFixed(1)}</span>
                 <input
                   type="range"
                   min={0.5}
@@ -401,7 +476,7 @@ export const TrigStudio: React.FC<TrigStudioProps> = ({ theme }) => {
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span>Tần số ω = {omega.toFixed(1)}</span>
+                <span>Hệ số ω = {omega.toFixed(1)}</span>
                 <input
                   type="range"
                   min={0.5}

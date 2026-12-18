@@ -1,340 +1,446 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Activity,
-  BookOpen,
   Box,
+  ChartSpline,
+  CircleHelp,
+  ClipboardCheck,
   Compass,
   Eraser,
-  Maximize2,
-  Minimize2,
+  Fullscreen,
   Moon,
-  PanelRightClose,
+  MousePointer2,
   PanelRightOpen,
-  PenTool,
-  Pointer,
-  Sparkles,
+  PenLine,
+  PencilRuler,
+  Presentation,
+  ScanLine,
   Sun,
+  X,
 } from 'lucide-react';
 import { AnnotationOverlay, type OverlayTool } from './components/AnnotationOverlay';
-import { EquationScratchpad } from './components/EquationScratchpad';
 import { GeometryViewport3D } from './components/GeometryViewport3D';
-import { LimitGraphStudio } from './components/LimitGraphStudio';
+import { LessonPanel } from './components/LessonPanel';
 import { SketchPad2D } from './components/SketchPad2D';
-import { TrigStudio } from './components/TrigStudio';
+import { Practice } from './components/Practice';
+import { readProblem } from './geometry/construction';
 import { parseGeometryProblem } from './geometry/problemParser';
-import type { BoardTheme, ConstructionItem, SolidPresetId } from './geometry/types';
+import type { BoardTheme, ConstructionItem } from './geometry/types';
+import { lessons } from './lessons';
+import { useSaved } from './storage';
 
-type StudioTab = 'geometry3d' | 'sketch2d' | 'trig' | 'limits';
+const Trig = lazy(() => import('./components/TrigStudio').then((m) => ({ default: m.TrigStudio })));
+const Graph = lazy(() =>
+  import('./components/LimitGraphStudio').then((m) => ({ default: m.LimitGraphStudio }))
+);
+const tabs = [
+  ['geo', 'Hình học 3D', 'Hình 3D', Box],
+  ['draw', 'Bảng vẽ', 'Bảng vẽ', PencilRuler],
+  ['trig', 'Lượng giác', 'Lượng giác', Compass],
+  ['graph', 'Đồ thị', 'Đồ thị', ChartSpline],
+  ['quiz', 'Luyện tập', 'Luyện tập', ClipboardCheck],
+] as const;
+type Tab = (typeof tabs)[number][0];
+type Board = { number: number; text: string; items: ConstructionItem[] };
+function sample(number: number): Board {
+  const text = lessons[number].problem;
+  const items = parseGeometryProblem(text).constructions;
+  if (number === 2)
+    items.unshift({
+      id: 'mid-q',
+      kind: 'point_ratio',
+      label: 'Q',
+      from: 'A',
+      to: 'D',
+      color: '#ea721d',
+      step: 0,
+      ratio: 0.5,
+    });
+  return { number, text, items };
+}
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<StudioTab>('geometry3d');
-  const [theme, setTheme] = useState<BoardTheme>('chalkboard');
-  const [showScratchpad, setShowScratchpad] = useState<boolean>(true);
-  const [splitPercent, setSplitPercent] = useState<number>(62);
-
-  // Trạng thái Xưởng 3D tự do (không bài cố định)
-  const [solidId, setSolidId] = useState<SolidPresetId>('pyramid_sa_perp_square');
-  const [constructions, setConstructions] = useState<ConstructionItem[]>([]);
-  const [problemText, setProblemText] = useState<string>('');
-  const [parsedSummary, setParsedSummary] = useState<string[]>([]);
-
-  // Biểu thức chuyển nhanh sang Xưởng Đồ thị / Giới hạn
-  const [graphExprOverride, setGraphExprOverride] = useState<string | undefined>(undefined);
-
-  // Lớp phủ Laser / Bút khoanh nhanh
-  const [overlayTool, setOverlayTool] = useState<OverlayTool>('none');
-  const [penColor, setPenColor] = useState<string>('#facc15');
-  const [clearInkSignal, setClearInkSignal] = useState<number>(0);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-
-  const draggingSplitRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-
-  useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
-  const handleAutoBuild3D = useCallback((rawProblem: string) => {
-    if (!rawProblem.trim()) return;
-    const parsed = parseGeometryProblem(rawProblem);
-    setSolidId(parsed.solidId);
-    setConstructions(parsed.constructions);
-    setParsedSummary(parsed.detectedSummary);
-    setActiveTab('geometry3d');
-  }, []);
-
-  const handleSendToGraph = useCallback((expr: string) => {
-    setGraphExprOverride(expr);
-    setActiveTab('limits');
-  }, []);
-
-  const handleChangeSolid = (nextId: SolidPresetId) => {
-    setSolidId(nextId);
-    setConstructions([]);
-    setParsedSummary([]);
-  };
-
-  const handleAddConstruction = (item: ConstructionItem) => {
-    setConstructions((prev) => [...prev, item]);
-  };
-
-  const handleUpdateCrossSectionOffset = (id: string, offset: number) => {
-    setConstructions((prev) =>
-      prev.map((c) => (c.id === id && c.kind === 'cross_section' ? { ...c, offset } : c))
-    );
-  };
-
-  const handleUndoConstruction = useCallback(() => {
-    setConstructions((prev) => prev.slice(0, -1));
-  }, []);
-
-  const handleClearConstructions = () => {
-    setConstructions([]);
-    setParsedSummary([]);
-  };
-
-  const toggleFullscreen = useCallback(() => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+  const [tab, setTab] = useState<Tab>('geo');
+  const [theme, setTheme] = useSaved<BoardTheme>('theme', 'whiteboard');
+  const dark = theme === 'chalkboard';
+  const [board, setBoard, saved] = useSaved('board', sample(0));
+  const [past, setPast] = useState<Board[]>([]);
+  const [future, setFuture] = useState<Board[]>([]);
+  const [feedback, say] = useState('');
+  const [opened, open] = useState<number[]>([]);
+  const [panel, toggle] = useState(true);
+  const [width, setWidth] = useState<number>();
+  const [tool, activate] = useState<OverlayTool>('none');
+  const [color, paint] = useState('#e74a64');
+  const [clear, erase] = useState(0);
+  const [focus, present] = useState(false);
+  const [expr, sendExpr] = useState<{ text: string }>();
+  const [visited, visit] = useState<Set<Tab>>(new Set(['geo']));
+  const help = useRef<HTMLDialogElement>(null);
+  const workspace = useRef<HTMLElement>(null);
+  const shown = panel && !focus && tab !== 'quiz';
+  const lesson = lessons[board.number];
+  function reset() {
+    activate('none');
+    open([]);
+    say('');
+    erase((n) => n + 1);
+  }
+  function commit(next: Board) {
+    setPast([...past.slice(-39), board]);
+    setFuture([]);
+    setBoard(next);
+    open([]);
+    say('');
+  }
+  function load(index: number) {
+    reset();
+    commit(sample(index));
+  }
+  function undo() {
+    if (!past.length) return;
+    setFuture([...future, board]);
+    setBoard(past[past.length - 1]);
+    setPast(past.slice(0, -1));
+    reset();
+  }
+  function redo() {
+    if (!future.length) return;
+    setPast([...past, board]);
+    setBoard(future[future.length - 1]);
+    setFuture(future.slice(0, -1));
+    reset();
+  }
+  function build() {
+    const match = lessons.findIndex((it) => it.problem === board.text.trim());
+    const parsed = readProblem(board.text);
+    if (match >= 0) {
+      load(match);
+      say('Đã dựng hình theo bài mẫu ' + (match + 1) + '.');
+    } else if (parsed) {
+      reset();
+      commit({
+        number: lessons.findIndex((l) => l.solid === parsed.solidId),
+        text: board.text,
+        items: parsed.constructions,
+      });
+      say(
+        'Đã nhận diện · ' +
+          parsed.detectedSummary.join(' · ') +
+          '. Kiểm tra và bổ sung các nét còn thiếu trên bảng.'
+      );
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      say(
+        'Chưa nhận diện được khối hoặc các điểm không hợp lệ. Hình cũ được giữ lại. Hãy thử một bài mẫu.'
+      );
+      return;
     }
-  }, []);
-
-  // Phím tắt đứng lớp
+    if (innerWidth < 960) window.scrollTo(0, 0);
+  }
+  function navigate(id: Tab) {
+    activate('none');
+    visit((prev) => new Set(prev).add(id));
+    setTab(id);
+    window.scrollTo(0, 0);
+  }
+  async function show() {
+    if (focus) {
+      present(false);
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } else {
+      present(true);
+      window.scrollTo(0, 0);
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        /* Chế độ tập trung vẫn dùng được khi quyền toàn màn hình bị chặn. */
+      }
+    }
+  }
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  useEffect(() => {
+    const onFs = () => present(!!document.fullscreenElement);
+    const keys = (e: KeyboardEvent) => {
+      if (help.current?.open || document.querySelector('dialog[open]') || e.repeat || e.isComposing) return;
+      if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')) return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (tab === 'geo' && (key === 'z' || key === 'y')) {
+          e.preventDefault();
+          if (key === 'y' || e.shiftKey) redo();
+          else undo();
+        }
         return;
       }
-      if (e.key.toLowerCase() === 'l') {
-        setOverlayTool((t) => (t === 'laser' ? 'none' : 'laser'));
-      } else if (e.key.toLowerCase() === 'p') {
-        setOverlayTool((t) => (t === 'pen' ? 'none' : 'pen'));
-      } else if (e.key.toLowerCase() === 'c') {
-        setClearInkSignal((n) => n + 1);
-      } else if (e.key.toLowerCase() === 'f') {
-        toggleFullscreen();
-      } else if (e.key === 'Escape') {
-        setOverlayTool('none');
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && activeTab === 'geometry3d') {
-        e.preventDefault();
-        handleUndoConstruction();
+      if (e.altKey) return;
+      if (key === 'p' || key === 'l') {
+        const next = key === 'p' ? 'pen' : 'laser';
+        activate(tool === next ? 'none' : next);
       }
+      if (key === 'c') erase((n) => n + 1);
+      if (key === 'f') void show();
+      if (key === 'escape') {
+        activate('none');
+        if (focus) void show();
+      }
+      if (key === '?') help.current?.showModal();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleUndoConstruction, toggleFullscreen]);
-
-  // Kéo thanh chia đôi 2 khung
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!draggingSplitRef.current) return;
-      const pct = (e.clientX / window.innerWidth) * 100;
-      setSplitPercent(Math.max(40, Math.min(80, pct)));
-    };
-    const onUp = () => {
-      draggingSplitRef.current = false;
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    document.addEventListener('fullscreenchange', onFs);
+    window.addEventListener('keydown', keys);
     return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      document.removeEventListener('fullscreenchange', onFs);
+      window.removeEventListener('keydown', keys);
     };
-  }, []);
-
-  const tabs: { id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'geometry3d', label: 'Hình 3D & Tự Vẽ', icon: Box },
-    { id: 'sketch2d', label: 'Vẽ Tay → Tự Chỉnh', icon: Sparkles },
-    { id: 'trig', label: 'Lượng Giác (sin/cos/tan)', icon: Compass },
-    { id: 'limits', label: 'Giới Hạn & Đồ Thị', icon: Activity },
-  ];
-
+  });
+  const ink = <AnnotationOverlay key={tab} tool={tool} penColor={color} clearSignal={clear} />;
+  const palette = (
+    <div className="palette floatbar">
+      <button title="Tương tác (Esc)" aria-pressed={tool === 'none'} onClick={() => activate('none')}>
+        <MousePointer2 />
+      </button>
+      <button
+        title="Bút chú thích (P)"
+        aria-pressed={tool === 'pen'}
+        onClick={() => activate(tool === 'pen' ? 'none' : 'pen')}
+      >
+        <PenLine />
+      </button>
+      <button
+        title="Laser (L)"
+        aria-pressed={tool === 'laser'}
+        onClick={() => activate(tool === 'laser' ? 'none' : 'laser')}
+      >
+        <ScanLine />
+      </button>
+      <button
+        title="Xóa mực chú thích (C)"
+        onClick={() => {
+          erase((n) => n + 1);
+          activate('none');
+        }}
+      >
+        <Eraser />
+      </button>
+      <i />
+      {Object.entries({ '#6547e8': 'Tím', '#e74a64': 'Đỏ', '#089876': 'Xanh ngọc', '#ed8a23': 'Cam' }).map(
+        ([hex, name]) => (
+          <button
+            key={hex}
+            className="swatch"
+            title={name}
+            aria-pressed={hex === color}
+            onClick={() => paint(hex)}
+            style={{ color: hex }}
+          >
+            <span />
+          </button>
+        )
+      )}
+    </div>
+  );
+  const panelButton = !shown && !focus && (
+    <button title="Mở bảng bên" onClick={() => toggle(true)}>
+      <PanelRightOpen />
+    </button>
+  );
+  const fallback = (
+    <div className="pending" role="status">
+      Đang tải công cụ…
+    </div>
+  );
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      <AnnotationOverlay
-        tool={overlayTool}
-        penColor={penColor}
-        clearSignal={clearInkSignal}
-      />
-
-      {/* Thanh Top Bar: 4 Xưởng Toán 11 Tự Do + Công cụ đứng lớp */}
-      <header className="z-50 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 font-bold tracking-tight text-sm text-[var(--text-primary)]">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-slate-950">
-              <BookOpen className="h-4 w-4" />
-            </span>
-            <span>Toán11 Studio</span>
-          </div>
-
-          <div className="h-4 w-px bg-[var(--border-strong)]" />
-
-          <nav className="flex flex-wrap items-center gap-1" aria-label="Chuyển xưởng giảng dạy">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[var(--accent)] text-slate-950 shadow-sm'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Công cụ lớp học */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setOverlayTool((t) => (t === 'laser' ? 'none' : 'laser'))}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-              overlayTool === 'laser'
-                ? 'bg-rose-500 text-white shadow'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-rose-400'
-            }`}
-            title="Đèn Laser đỏ chỉ bài (Phím L)"
-          >
-            <Pointer className="h-3.5 w-3.5" />
-            Laser
+    <div className={'app' + (focus ? ' presenting' : '')}>
+      <header className="top">
+        <h1>
+          <img alt="" src="/mark.svg" width="36" height="36" />
+          Toán 11<span>Studio</span>
+        </h1>
+        <nav aria-label="Công cụ Toán 11">
+          {tabs.map(([id, name, short, Icon]) => (
+            <button
+              key={id}
+              aria-current={tab === id ? 'page' : undefined}
+              aria-label={name}
+              onClick={() => navigate(id)}
+            >
+              <Icon />
+              <span>{name}</span>
+              <small>{short}</small>
+            </button>
+          ))}
+        </nav>
+        <div className="utilities">
+          <button title="Hướng dẫn và phím tắt" onClick={() => help.current?.showModal()}>
+            <CircleHelp />
           </button>
-
           <button
-            type="button"
-            onClick={() => setOverlayTool((t) => (t === 'pen' ? 'none' : 'pen'))}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-              overlayTool === 'pen'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-amber-400'
-            }`}
-            title="Bút khoanh nhanh đè lên màn hình (Phím P)"
+            title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
+            onClick={() => setTheme(dark ? 'whiteboard' : 'chalkboard')}
           >
-            <PenTool className="h-3.5 w-3.5" />
-            Khoanh
+            {dark ? <Sun /> : <Moon />}
           </button>
-
-          {overlayTool === 'pen' && (
-            <div className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-1">
-              {['#facc15', '#fb7185', '#34d399'].map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => setPenColor(hex)}
-                  className={`h-3.5 w-3.5 rounded-full cursor-pointer ${
-                    penColor === hex ? 'ring-2 ring-white' : 'opacity-70'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                  aria-label="Chọn màu bút"
-                />
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setClearInkSignal((n) => n + 1)}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Xóa mực khoanh (Phím C)"
-          >
-            <Eraser className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowScratchpad((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title="Ẩn/hiện Bảng Đề Bài & Phương Trình bên phải"
-          >
-            {showScratchpad ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-            Bảng Nháp
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTheme((t) => (t === 'chalkboard' ? 'whiteboard' : 'chalkboard'))}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title={theme === 'chalkboard' ? 'Đổi sang Bảng Trắng' : 'Đổi sang Bảng Đen'}
-          >
-            {theme === 'chalkboard' ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-sky-600" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Toàn màn hình (Phím F)"
-          >
-            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          <i />
+          <button className="primary present" onClick={show} title="Trình chiếu (F)">
+            {focus ? <Fullscreen /> : <Presentation />}
+            {focus ? 'Thoát' : 'Trình chiếu'}
           </button>
         </div>
       </header>
-
-      {/* Khu vực làm việc chính */}
-      <main className="flex flex-1 min-h-0 flex-col lg:flex-row">
-        <div
-          className="h-full min-w-0 flex-1"
-          style={showScratchpad ? { flexBasis: `${splitPercent}%`, flexGrow: 0, flexShrink: 0 } : undefined}
-        >
-          {activeTab === 'geometry3d' && (
-            <GeometryViewport3D
-              solidId={solidId}
-              constructions={constructions}
-              revealedStep={999}
-              theme={theme}
-              onChangeSolid={handleChangeSolid}
-              onAddConstruction={handleAddConstruction}
-              onUpdateCrossSectionOffset={handleUpdateCrossSectionOffset}
-              onUndoConstruction={handleUndoConstruction}
-              onClearConstructions={handleClearConstructions}
-            />
-          )}
-          {activeTab === 'sketch2d' && <SketchPad2D theme={theme} />}
-          {activeTab === 'trig' && <TrigStudio theme={theme} />}
-          {activeTab === 'limits' && (
-            <LimitGraphStudio theme={theme} externalExpr={graphExprOverride} />
-          )}
-        </div>
-
-        {showScratchpad && (
-          <>
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Kéo để thay đổi kích thước khung"
-              onPointerDown={() => {
-                draggingSplitRef.current = true;
-              }}
-              className="hidden lg:block w-1.5 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors shrink-0"
-            />
-            <div className="flex-1 min-h-0 min-w-0">
-              <EquationScratchpad
-                problemText={problemText}
-                onChangeProblemText={setProblemText}
-                onAutoBuild3D={handleAutoBuild3D}
-                onSendToGraph={handleSendToGraph}
-                parsedSummary={parsedSummary}
+      <main
+        ref={workspace}
+        className={'workspace ' + tab + (shown ? ' has-sheet' : '')}
+        style={{ '--sheet': width ? width + 'px' : undefined } as CSSProperties}
+      >
+        <section className="work" aria-label={tabs.find((t) => t[0] === tab)![1]}>
+          {visited.has('geo') && (
+            <div hidden={tab !== 'geo'} className="surface">
+              <GeometryViewport3D
+                solidId={lesson.solid}
+                items={board.items}
+                load={load}
+                change={(items) => commit({ ...board, items })}
+                undo={past.length ? undo : undefined}
+                redo={future.length ? redo : undefined}
+                highlight={
+                  board.text.trim() === lesson.problem ? lesson.steps[opened.at(-1) ?? -1]?.[2] : undefined
+                }
+                dark={dark}
+                color={color}
+                annotating={tool !== 'none'}
+                deactivate={() => activate('none')}
+                palette={
+                  tab === 'geo' ? (
+                    <>
+                      {palette}
+                      {ink}
+                    </>
+                  ) : null
+                }
+                panelButton={panelButton}
               />
             </div>
+          )}
+          {tab !== 'geo' && (
+            <div className="other-tools">
+              {palette}
+              {tab !== 'quiz' && panelButton}
+            </div>
+          )}
+          {visited.has('draw') && (
+            <div hidden={tab !== 'draw'} className="surface">
+              <SketchPad2D theme={theme} />
+            </div>
+          )}
+          {visited.has('trig') && (
+            <div hidden={tab !== 'trig'} className="surface">
+              <Suspense fallback={fallback}>
+                <Trig theme={theme} />
+              </Suspense>
+            </div>
+          )}
+          {visited.has('graph') && (
+            <div hidden={tab !== 'graph'} className="surface">
+              <Suspense fallback={fallback}>
+                <Graph theme={theme} externalExpr={expr} />
+              </Suspense>
+            </div>
+          )}
+          {visited.has('quiz') && (
+            <div hidden={tab !== 'quiz'} className="surface">
+              <Practice />
+            </div>
+          )}
+          {tab !== 'geo' && ink}
+        </section>
+        {shown && (
+          <>
+            <div
+              className="resize"
+              role="separator"
+              tabIndex={0}
+              aria-label="Thay đổi độ rộng bảng bên"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(
+                width ?? workspace.current?.querySelector('aside')?.clientWidth ?? 360
+              )}
+              aria-valuemin={324}
+              aria-valuemax={520}
+              onKeyDown={(e) => {
+                if (['ArrowLeft', 'ArrowRight'].includes(e.key))
+                  setWidth(
+                    Math.max(324, Math.min(520, (width ?? 360) + (e.key === 'ArrowLeft' ? 16 : -16)))
+                  );
+              }}
+              onDoubleClick={() => setWidth(undefined)}
+              onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  setWidth(
+                    Math.max(
+                      324,
+                      Math.min(520, workspace.current!.getBoundingClientRect().right - e.clientX - 28)
+                    )
+                  );
+              }}
+            />
+            <LessonPanel
+              number={board.number}
+              text={board.text}
+              change={(text) => {
+                setBoard({ ...board, text });
+                say('');
+                open([]);
+              }}
+              build={build}
+              feedback={feedback}
+              load={load}
+              opened={opened}
+              open={open}
+              close={() => toggle(false)}
+              geometry={tab === 'geo'}
+              send={(text) => {
+                sendExpr({ text });
+                navigate('graph');
+              }}
+            />
           </>
         )}
       </main>
+      {!saved && <div role="alert">Chưa thể lưu hình trên thiết bị này.</div>}
+      <dialog className="modal" ref={help} aria-label="Hướng dẫn">
+        <div className="heading">
+          <h2>Hướng dẫn đứng lớp</h2>
+          <button title="Đóng" onClick={() => help.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p>
+          Chọn bài mẫu hoặc nhập đề rồi bấm “Dựng hình từ đề”. Bấm từng bước giải để làm nổi bật hình liên
+          quan.
+        </p>
+        <p>
+          Kéo hình để xoay, kéo chuột phải để dịch chuyển. Chọn một phép dựng rồi chạm các đỉnh theo thứ tự.
+          Đổi màu trước khi dựng hoặc viết.
+        </p>
+        <p>
+          Hình dựng, ghi chú, bảng vẽ và kết quả luyện tập lưu trong trình duyệt này. Mực chú thích tạm thời
+          chỉ dùng trên màn hình hiện tại.
+        </p>
+        {Object.entries({
+          P: 'Bút chú thích',
+          L: 'Đèn laser',
+          C: 'Xóa mực chú thích',
+          'Ctrl + Z / Y': 'Hoàn tác / Làm lại trên hình 3D',
+          F: 'Trình chiếu',
+          Esc: 'Thoát công cụ hoặc trình chiếu',
+        }).map(([k, v]) => (
+          <div key={k} className="heading shortcut">
+            <span>{v}</span>
+            <kbd>{k}</kbd>
+          </div>
+        ))}
+      </dialog>
     </div>
   );
 }
