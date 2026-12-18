@@ -1,154 +1,101 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   BookOpen,
-  Download,
+  Box,
+  Compass,
   Eraser,
   Maximize2,
   Minimize2,
   Moon,
+  PanelRightClose,
+  PanelRightOpen,
   PenTool,
-  Plus,
   Pointer,
+  Sparkles,
   Sun,
-  Trash2,
-  Upload,
 } from 'lucide-react';
 import { AnnotationOverlay, type OverlayTool } from './components/AnnotationOverlay';
+import { EquationScratchpad } from './components/EquationScratchpad';
 import { GeometryViewport3D } from './components/GeometryViewport3D';
-import { SolutionBoard } from './components/SolutionBoard';
-import { DEFAULT_LESSONS } from './data/defaultLessons';
-import type { BoardTheme, ConstructionItem, LessonSlide, SolidPresetId } from './geometry/types';
+import { LimitGraphStudio } from './components/LimitGraphStudio';
+import { SketchPad2D } from './components/SketchPad2D';
+import { TrigStudio } from './components/TrigStudio';
+import { parseGeometryProblem } from './geometry/problemParser';
+import type { BoardTheme, ConstructionItem, SolidPresetId } from './geometry/types';
 
-const STORAGE_KEY = 'toan11_studio_lessons_v1';
-
-function loadLessons(): LessonSlide[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_LESSONS;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
-    }
-  } catch {
-    // Fallback to default lessons
-  }
-  return DEFAULT_LESSONS;
-}
+type StudioTab = 'geometry3d' | 'sketch2d' | 'trig' | 'limits';
 
 export default function App() {
-  const [lessons, setLessons] = useState<LessonSlide[]>(loadLessons);
-  const [activeIndex, setActiveIndex] = useState<number>(0);
-  const [revealedStep, setRevealedStep] = useState<number>(1);
+  const [activeTab, setActiveTab] = useState<StudioTab>('geometry3d');
   const [theme, setTheme] = useState<BoardTheme>('chalkboard');
-  const [splitPercent, setSplitPercent] = useState<number>(60);
+  const [showScratchpad, setShowScratchpad] = useState<boolean>(true);
+  const [splitPercent, setSplitPercent] = useState<number>(62);
+
+  // Trạng thái Xưởng 3D tự do (không bài cố định)
+  const [solidId, setSolidId] = useState<SolidPresetId>('pyramid_sa_perp_square');
+  const [constructions, setConstructions] = useState<ConstructionItem[]>([]);
+  const [problemText, setProblemText] = useState<string>('');
+  const [parsedSummary, setParsedSummary] = useState<string[]>([]);
+
+  // Biểu thức chuyển nhanh sang Xưởng Đồ thị / Giới hạn
+  const [graphExprOverride, setGraphExprOverride] = useState<string | undefined>(undefined);
+
+  // Lớp phủ Laser / Bút khoanh nhanh
   const [overlayTool, setOverlayTool] = useState<OverlayTool>('none');
   const [penColor, setPenColor] = useState<string>('#facc15');
   const [clearInkSignal, setClearInkSignal] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   const draggingSplitRef = useRef<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const currentLesson = lessons[activeIndex] ?? lessons[0];
-
-  // Lưu tự động vào localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(lessons));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [lessons]);
-
-  // Áp theme Bảng Đen / Bảng Trắng
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Theo dõi trạng thái Fullscreen
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const updateCurrentLesson = useCallback(
-    (updater: (prev: LessonSlide) => LessonSlide) => {
-      setLessons((prev) =>
-        prev.map((item, idx) => (idx === activeIndex ? updater(item) : item))
-      );
-    },
-    [activeIndex]
-  );
+  const handleAutoBuild3D = useCallback((rawProblem: string) => {
+    if (!rawProblem.trim()) return;
+    const parsed = parseGeometryProblem(rawProblem);
+    setSolidId(parsed.solidId);
+    setConstructions(parsed.constructions);
+    setParsedSummary(parsed.detectedSummary);
+    setActiveTab('geometry3d');
+  }, []);
 
-  const handleSelectLesson = (idx: number) => {
-    setActiveIndex(idx);
-    setRevealedStep(1);
-    setClearInkSignal((n) => n + 1);
-  };
+  const handleSendToGraph = useCallback((expr: string) => {
+    setGraphExprOverride(expr);
+    setActiveTab('limits');
+  }, []);
 
-  const handleAddLesson = () => {
-    const num = lessons.length + 1;
-    const newLesson: LessonSlide = {
-      id: `lesson-${Date.now()}`,
-      title: `Bài ${num}: Bài tập mới`,
-      topic: 'Hình học không gian 11',
-      problem: 'Cho hình chóp $S.ABCD$ có $SA vuong (ABCD)$. Nhập đề bài tại đây...',
-      solidId: 'pyramid_sa_perp_square',
-      constructions: [],
-      steps: [
-        {
-          id: `step-${Date.now()}`,
-          tag: 'Bước 1',
-          content: 'Ta có $SA vuong (ABCD) => SA vuong BC$.',
-        },
-      ],
-    };
-    setLessons((prev) => [...prev, newLesson]);
-    setActiveIndex(lessons.length);
-    setRevealedStep(1);
-  };
-
-  const handleDeleteCurrentLesson = () => {
-    if (lessons.length <= 1) return;
-    setLessons((prev) => prev.filter((_, idx) => idx !== activeIndex));
-    setActiveIndex((idx) => Math.max(0, idx - 1));
-    setRevealedStep(1);
-  };
-
-  const handleChangeSolid = (solidId: SolidPresetId) => {
-    updateCurrentLesson((prev) => ({
-      ...prev,
-      solidId,
-      constructions: [],
-    }));
+  const handleChangeSolid = (nextId: SolidPresetId) => {
+    setSolidId(nextId);
+    setConstructions([]);
+    setParsedSummary([]);
   };
 
   const handleAddConstruction = (item: ConstructionItem) => {
-    updateCurrentLesson((prev) => ({
-      ...prev,
-      constructions: [...prev.constructions, item],
-    }));
+    setConstructions((prev) => [...prev, item]);
   };
 
   const handleUpdateCrossSectionOffset = (id: string, offset: number) => {
-    updateCurrentLesson((prev) => ({
-      ...prev,
-      constructions: prev.constructions.map((c) =>
-        c.id === id && c.kind === 'cross_section' ? { ...c, offset } : c
-      ),
-    }));
+    setConstructions((prev) =>
+      prev.map((c) => (c.id === id && c.kind === 'cross_section' ? { ...c, offset } : c))
+    );
   };
 
   const handleUndoConstruction = useCallback(() => {
-    updateCurrentLesson((prev) => ({
-      ...prev,
-      constructions: prev.constructions.slice(0, -1),
-    }));
-  }, [updateCurrentLesson]);
+    setConstructions((prev) => prev.slice(0, -1));
+  }, []);
 
   const handleClearConstructions = () => {
-    updateCurrentLesson((prev) => ({ ...prev, constructions: [] }));
+    setConstructions([]);
+    setParsedSummary([]);
   };
 
   const toggleFullscreen = useCallback(() => {
@@ -159,52 +106,14 @@ export default function App() {
     }
   }, []);
 
-  // Xuất file bài giảng JSON sao lưu
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(lessons, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'toan11-bai-giang.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].solidId) {
-          setLessons(parsed);
-          setActiveIndex(0);
-          setRevealedStep(1);
-        }
-      } catch {
-        // Ignore invalid JSON
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  // Phím tắt đứng lớp (khi không gõ trong input/textarea)
+  // Phím tắt đứng lớp
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         return;
       }
-
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        setRevealedStep((s) => Math.min(currentLesson.steps.length, s + 1));
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setRevealedStep((s) => Math.max(0, s - 1));
-      } else if (e.key.toLowerCase() === 'l') {
+      if (e.key.toLowerCase() === 'l') {
         setOverlayTool((t) => (t === 'laser' ? 'none' : 'laser'));
       } else if (e.key.toLowerCase() === 'p') {
         setOverlayTool((t) => (t === 'pen' ? 'none' : 'pen'));
@@ -214,21 +123,21 @@ export default function App() {
         toggleFullscreen();
       } else if (e.key === 'Escape') {
         setOverlayTool('none');
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && activeTab === 'geometry3d') {
         e.preventDefault();
         handleUndoConstruction();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentLesson.steps.length, handleUndoConstruction, toggleFullscreen]);
+  }, [activeTab, handleUndoConstruction, toggleFullscreen]);
 
   // Kéo thanh chia đôi 2 khung
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       if (!draggingSplitRef.current) return;
       const pct = (e.clientX / window.innerWidth) * 100;
-      setSplitPercent(Math.max(35, Math.min(78, pct)));
+      setSplitPercent(Math.max(40, Math.min(80, pct)));
     };
     const onUp = () => {
       draggingSplitRef.current = false;
@@ -241,19 +150,24 @@ export default function App() {
     };
   }, []);
 
+  const tabs: { id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'geometry3d', label: 'Hình 3D & Tự Vẽ', icon: Box },
+    { id: 'sketch2d', label: 'Vẽ Tay → Tự Chỉnh', icon: Sparkles },
+    { id: 'trig', label: 'Lượng Giác (sin/cos/tan)', icon: Compass },
+    { id: 'limits', label: 'Giới Hạn & Đồ Thị', icon: Activity },
+  ];
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Lớp phủ Laser / Bút ghi chú toàn màn hình */}
       <AnnotationOverlay
         tool={overlayTool}
         penColor={penColor}
         clearSignal={clearInkSignal}
       />
 
-      {/* Thanh Top Bar Gọn Nhẹ Cho Lớp Học */}
+      {/* Thanh Top Bar: 4 Xưởng Toán 11 Tự Do + Công cụ đứng lớp */}
       <header className="z-50 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-        {/* Logo + Chuyển bài giảng */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 font-bold tracking-tight text-sm text-[var(--text-primary)]">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-slate-950">
               <BookOpen className="h-4 w-4" />
@@ -263,49 +177,35 @@ export default function App() {
 
           <div className="h-4 w-px bg-[var(--border-strong)]" />
 
-          <div className="flex items-center gap-1">
-            <select
-              aria-label="Chọn bài giảng"
-              value={activeIndex}
-              onChange={(e) => handleSelectLesson(Number(e.target.value))}
-              className="max-w-[230px] truncate rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-            >
-              {lessons.map((item, idx) => (
-                <option key={item.id} value={idx}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={handleAddLesson}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-              title="Tạo trang bài tập mới"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Bài mới
-            </button>
-
-            {lessons.length > 1 && (
-              <button
-                type="button"
-                onClick={handleDeleteCurrentLesson}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-[var(--text-muted)] hover:border-rose-400 hover:text-rose-400 cursor-pointer"
-                title="Xóa trang bài này"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <nav className="flex flex-wrap items-center gap-1" aria-label="Chuyển xưởng giảng dạy">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--accent)] text-slate-950 shadow-sm'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* Công cụ đứng lớp (Laser, Bút, Theme, Sao lưu, Toàn màn hình) */}
+        {/* Công cụ lớp học */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setOverlayTool((t) => (t === 'laser' ? 'none' : 'laser'))}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
               overlayTool === 'laser'
                 ? 'bg-rose-500 text-white shadow'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-rose-400'
@@ -313,13 +213,13 @@ export default function App() {
             title="Đèn Laser đỏ chỉ bài (Phím L)"
           >
             <Pointer className="h-3.5 w-3.5" />
-            Laser (L)
+            Laser
           </button>
 
           <button
             type="button"
             onClick={() => setOverlayTool((t) => (t === 'pen' ? 'none' : 'pen'))}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
               overlayTool === 'pen'
                 ? 'bg-amber-400 text-slate-950 shadow'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-amber-400'
@@ -327,7 +227,7 @@ export default function App() {
             title="Bút khoanh nhanh đè lên màn hình (Phím P)"
           >
             <PenTool className="h-3.5 w-3.5" />
-            Bút (P)
+            Khoanh
           </button>
 
           {overlayTool === 'pen' && (
@@ -350,100 +250,90 @@ export default function App() {
           <button
             type="button"
             onClick={() => setClearInkSignal((n) => n + 1)}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Xóa mực vẽ ghi chú (Phím C)"
+            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
+            title="Xóa mực khoanh (Phím C)"
           >
             <Eraser className="h-3.5 w-3.5" />
           </button>
 
-          <div className="h-4 w-px bg-[var(--border-strong)]" />
-
           <button
             type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Tải file sao lưu bộ bài giảng (.json)"
+            onClick={() => setShowScratchpad((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+            title="Ẩn/hiện Bảng Đề Bài & Phương Trình bên phải"
           >
-            <Download className="h-3.5 w-3.5" />
-            Lưu
+            {showScratchpad ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+            Bảng Nháp
           </button>
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Mở file bài giảng (.json)"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Mở
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json"
-            onChange={handleImportJson}
-            className="hidden"
-          />
 
           <button
             type="button"
             onClick={() => setTheme((t) => (t === 'chalkboard' ? 'whiteboard' : 'chalkboard'))}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title="Chuyển Bảng Đen (phòng tối) / Bảng Trắng (Zoom)"
+            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+            title={theme === 'chalkboard' ? 'Đổi sang Bảng Trắng' : 'Đổi sang Bảng Đen'}
           >
             {theme === 'chalkboard' ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-sky-600" />}
-            {theme === 'chalkboard' ? 'Bảng Trắng' : 'Bảng Đen'}
           </button>
 
           <button
             type="button"
             onClick={toggleFullscreen}
             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Toàn màn hình trình chiếu (Phím F)"
+            title="Toàn màn hình (Phím F)"
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
         </div>
       </header>
 
-      {/* Khu vực giảng dạy chia đôi (Trái: Hình 3D — Phải: Đề & Lời giải KaTeX) */}
+      {/* Khu vực làm việc chính */}
       <main className="flex flex-1 min-h-0 flex-col lg:flex-row">
         <div
-          className="h-[54%] lg:h-full min-w-0"
-          style={{ flexBasis: `${splitPercent}%` }}
+          className="h-full min-w-0 flex-1"
+          style={showScratchpad ? { flexBasis: `${splitPercent}%`, flexGrow: 0, flexShrink: 0 } : undefined}
         >
-          <GeometryViewport3D
-            solidId={currentLesson.solidId}
-            constructions={currentLesson.constructions}
-            revealedStep={revealedStep}
-            theme={theme}
-            onChangeSolid={handleChangeSolid}
-            onAddConstruction={handleAddConstruction}
-            onUpdateCrossSectionOffset={handleUpdateCrossSectionOffset}
-            onUndoConstruction={handleUndoConstruction}
-            onClearConstructions={handleClearConstructions}
-          />
+          {activeTab === 'geometry3d' && (
+            <GeometryViewport3D
+              solidId={solidId}
+              constructions={constructions}
+              revealedStep={999}
+              theme={theme}
+              onChangeSolid={handleChangeSolid}
+              onAddConstruction={handleAddConstruction}
+              onUpdateCrossSectionOffset={handleUpdateCrossSectionOffset}
+              onUndoConstruction={handleUndoConstruction}
+              onClearConstructions={handleClearConstructions}
+            />
+          )}
+          {activeTab === 'sketch2d' && <SketchPad2D theme={theme} />}
+          {activeTab === 'trig' && <TrigStudio theme={theme} />}
+          {activeTab === 'limits' && (
+            <LimitGraphStudio theme={theme} externalExpr={graphExprOverride} />
+          )}
         </div>
 
-        {/* Thanh kéo giãn tỉ lệ 2 khung trên máy tính */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Kéo để thay đổi kích thước khung 3D và bảng giải"
-          onPointerDown={() => {
-            draggingSplitRef.current = true;
-          }}
-          className="hidden lg:block w-1.5 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors shrink-0"
-        />
-
-        <div className="flex-1 min-h-0 min-w-0">
-          <SolutionBoard
-            lesson={currentLesson}
-            revealedStep={revealedStep}
-            onChangeRevealedStep={setRevealedStep}
-            onUpdateLesson={updateCurrentLesson}
-          />
-        </div>
+        {showScratchpad && (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Kéo để thay đổi kích thước khung"
+              onPointerDown={() => {
+                draggingSplitRef.current = true;
+              }}
+              className="hidden lg:block w-1.5 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors shrink-0"
+            />
+            <div className="flex-1 min-h-0 min-w-0">
+              <EquationScratchpad
+                problemText={problemText}
+                onChangeProblemText={setProblemText}
+                onAutoBuild3D={handleAutoBuild3D}
+                onSendToGraph={handleSendToGraph}
+                parsedSummary={parsedSummary}
+              />
+            </div>
+          </>
+        )}
       </main>
     </div>
   );
