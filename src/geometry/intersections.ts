@@ -26,13 +26,27 @@ export type Segment3D = {
   hidden?: boolean;
   edgeIndex?: number;
 };
+// The scalar triple product is zero for coplanar lines, including parallel lines.
+// Compare the separation along the common normal against a scale-aware tolerance.
+function skew(u: Vec3, v: Vec3, w: Vec3, n: Vec3) {
+  const scale = Math.max(1, vecLen(u), vecLen(v), vecLen(w));
+  return Math.abs(vecDot(w, n)) > 1e-12 * scale * vecLen(n);
+}
+export function areSkew(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+  const u = vecSub(b, a),
+    v = vecSub(d, c),
+    n = vecCross(u, v);
+  if (vecLen(n) <= 1e-12 * vecLen(u) * vecLen(v)) return false;
+  return skew(u, v, vecSub(c, a), n);
+}
 export function segmentHit(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
   const u = vecSub(b, a),
     v = vecSub(d, c),
     w = vecSub(c, a),
     n = vecCross(u, v);
   const n2 = vecDot(n, n);
-  if (n2 <= EPS * EPS * vecDot(u, u) * vecDot(v, v)) return;
+  if (n2 <= 1e-24 * vecDot(u, u) * vecDot(v, v)) return;
+  if (skew(u, v, w, n)) return;
   const t = vecDot(vecCross(w, v), n) / n2;
   const s = vecDot(vecCross(w, u), n) / n2;
   if (t < -EPS || t > 1 + EPS || s < -EPS || s > 1 + EPS) return;

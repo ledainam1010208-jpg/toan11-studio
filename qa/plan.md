@@ -3,3 +3,4 @@ Giáo viên cần mở được một bài, chiếu mô hình và từng bước
 - 1440x900 đặt cạnh nhau, thu gọn được. 768x1024 và 375x812 ưu tiên vùng tương tác, tiếp đến bài giảng trong luồng cuộn. Không tràn ngang. Hỗ trợ tối và bàn phím.
 - Tải công cụ có thông báo. Đề trống hướng tới bài mẫu. Biểu thức lỗi phải cho nhập lại. Đề chỉ khớp một phần phải báo phần đã nhận. Khi dựng thành công, xem hình và cho phép hoàn tác. Nếu trình duyệt chặn toàn màn hình vẫn có chế độ tập trung và nút thoát.
 - Kiểm tra thao tác dựng hình và sửa từng cạnh trên cả hai bảng. Phân biệt giao điểm thật với đoạn chéo nhau, kiểm tra giao tuyến, xóa và hoàn tác, căn ô và xoay. Thử chèn ký hiệu vào đề 3D và ghi chú trên điện thoại lẫn máy tính.
+- Bảng vẽ không gian. Thử xoay bằng chuột và cảm ứng, dựng trên các mức z, chiếu chồng hai đoạn chéo nhau, nối điểm khác mức, khôi phục và xuất ảnh. Xác minh đổi góc nhìn không làm thay đổi tập giao điểm trên cả hai bảng.

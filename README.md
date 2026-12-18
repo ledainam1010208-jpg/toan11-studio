@@ -10,6 +10,13 @@
 4. **Đồ thị** chấp nhận biến x và tham số m. Ví dụ `(x^2-4)/(x-2)`, `sin(x)/x`, `x^3-3x+m`. Dùng số gần đúng để quan sát trước khi chứng minh.
 5. Trong **Luyện tập**, chọn chủ đề, chọn đáp án và bấm **Kiểm tra**. Tiến độ lưu riêng cho từng chủ đề trên trình duyệt hiện tại.
 
+## Xoay 3D ngay trên Bảng vẽ
+
+1. Mở **Bảng vẽ → Xoay 3D**, kéo bằng chuột hoặc bằng một ngón tay. Chọn **Chính diện**, **Góc xiên** hoặc **Nhìn cạnh** để so sánh. Trên bảng trống, bấm **Thử hai đoạn chéo nhau**.
+2. Các nét vẽ cũ nằm ở z = 0. Khi chưa chọn nét, dùng **− / +** bên cạnh **Mặt vẽ** để đổi độ sâu cho nét sắp vẽ. Mỗi bước tương ứng với một ô. Khi chọn nét, hai nút này hạ hoặc nâng hình chứa nét. Dùng **Nối đoạn** để nối hai điểm ở hai mức z khác nhau.
+3. Ở ví dụ trên, chọn CD và hạ hai ô. I xuất hiện khi CD về cùng mặt phẳng với AB. Hoàn tác một lần để xem hai đoạn chéo nhau. Khoảng ngắt trên nét xa cho biết hai đoạn chỉ chồng hình khi nhìn từ góc hiện tại.
+4. **Về 2D** giữ nguyên độ sâu đã đặt. Nét mới trên bảng phẳng ở z = 0. Nét có sẵn không thể hiện ý định về chiều sâu nếu chưa được đặt ở các mức z khác nhau. Khi nhiều đỉnh trùng hình chiếu, hãy xoay sang góc xiên để chọn rõ từng đỉnh.
+
 ## Dựng và sửa hình
 
 - Trong **Hình học 3D**, chọn khối chóp đáy bình hành, xóa nét dựng mẫu rồi nối AC và BD. Điểm I xuất hiện ngay và dùng được để nối SI. Khi tô hai mặt (SAC) và (SBD), bảng hiện phần giao tuyến nằm trong khối. Hai đoạn chéo nhau trong không gian không tạo điểm dù hình chiếu cắt nhau.

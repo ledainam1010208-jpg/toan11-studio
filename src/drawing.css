@@ -361,3 +361,182 @@
     color: var(--accent);
   }
 }
+.sketch-tools .space-toggle,
+.space-tools button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sketch-tools .space-toggle {
+  font-size: 13px;
+  gap: 5px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.sketch-tools .space-toggle[aria-pressed='true'] {
+  background: var(--primary);
+  color: white;
+}
+.mode-orbit canvas {
+  cursor: grab;
+}
+.mode-orbit canvas:active {
+  cursor: grabbing;
+}
+.space-tools,
+.space-tools label,
+.space-tools button,
+.level-stepper {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.space-tools {
+  padding: 5px 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+.space-tools button,
+.space-tools label,
+.level-stepper {
+  border-radius: 8px;
+  min-height: 32px;
+  justify-content: center;
+}
+.space-tools button {
+  min-width: 32px;
+  padding: 0 7px;
+}
+.space-tools svg {
+  width: 17px;
+  height: 17px;
+}
+.space-tools label,
+.level-stepper {
+  border: 1px solid var(--border-subtle);
+}
+.space-tools label {
+  padding-left: 8px;
+}
+.space-tools select {
+  font-size: inherit;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: none;
+  border-radius: 7px;
+  height: 30px;
+}
+.space-tools output {
+  min-width: 92px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.space-tools button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.level-stepper button {
+  color: var(--accent);
+  min-height: 30px;
+}
+.cross-count {
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.skew-example {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  box-shadow: var(--float);
+  padding: 9px 13px;
+  border-radius: 10px;
+  color: var(--accent);
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+@container (max-width:910px) {
+  .sketch-tools > div:first-child button:not(.space-toggle) {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@container (max-width:680px) {
+  .space-tools {
+    gap: 4px;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .space-tools > button:not(:first-child),
+  .space-tools label svg {
+    display: none;
+  }
+  .space-tools label {
+    padding-left: 2px;
+  }
+  .space-tools > button:first-child {
+    font-size: 0;
+    gap: 0;
+  }
+  .level-stepper {
+    gap: 1px;
+  }
+  .level-stepper output {
+    min-width: 78px;
+  }
+  .sketch-tools .space-toggle {
+    font-size: 12px;
+    margin-left: 0;
+    gap: 3px;
+    padding: 0 5px;
+  }
+  .sketch-tools > div:last-child button {
+    min-width: 30px;
+    padding: 0 5px;
+  }
+  .sketch-tools > div:first-child button:not(.space-toggle) {
+    min-width: 30px;
+    padding: 0 5px;
+  }
+  .sketch-status:has(.cross-count) {
+    font-size: 11px;
+    gap: 5px;
+    min-height: 42px;
+  }
+  .sketch-status:has(.cross-count) select {
+    max-width: 26%;
+  }
+}
+@container (max-width:365px) {
+  .sketch-tools > div:last-child button,
+  .sketch-tools > div:first-child button:not(.space-toggle) {
+    min-width: 27px;
+    padding: 0 3px;
+  }
+}
+@container (max-width:330px) {
+  .sketch-tools > div {
+    gap: 0;
+  }
+  .sketch-tools .space-toggle svg {
+    display: none;
+  }
+  .space-tools label {
+    max-width: 84px;
+  }
+  .space-tools select {
+    width: 100%;
+  }
+  .level-stepper button {
+    min-width: 26px;
+    padding: 0 3px;
+  }
+}

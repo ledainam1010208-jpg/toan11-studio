@@ -1,7 +1,10 @@
 import type { Pt2D as Point } from '../math/sketchRecognizer';
+import { camera, type View } from './sketchView';
 import { STEP, dist, roundGrid, type Part, type Vertex } from './sketch';
 
 export type RenderOptions = {
+  view?: View;
+  level: number;
   parts: Part[];
   points: Vertex[];
   dark: boolean;
@@ -16,11 +19,16 @@ export type RenderOptions = {
   target?: Point;
 };
 export function renderSketch(canvas: HTMLCanvasElement, options: RenderOptions) {
-  const { parts, points, dark, grid, axes, labels, selected, first, stroke, target } = options;
+  const { dark, grid, axes, labels, selected, stroke, target, view, level } = options;
   const ctx = canvas.getContext('2d')!;
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (!w || !h) return;
+  const lens = camera(view, w, h, level);
+  const { project } = lens;
+  const parts = options.parts.map(lens.screenPart);
+  const points = options.points.map((p) => ({ ...project(p), type: p.type, name: p.name }));
+  const first = options.first && project(options.first);
   const dpr = Math.min(devicePixelRatio || 1, 2);
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
     canvas.width = Math.floor(w * dpr);
@@ -52,7 +60,52 @@ export function renderSketch(canvas: HTMLCanvasElement, options: RenderOptions) 
     ctx.strokeText(text, x, y);
     ctx.fillText(text, x, y);
   }
-  if (grid) {
+  if (view) {
+    const at = (x: number, y: number) => project({ x, y, z: level });
+    const cx = roundGrid(view.origin.x),
+      cy = roundGrid(view.origin.y);
+    const n = Math.min(36, Math.ceil((Math.max(w, h) / (STEP * view.zoom)) * 0.65));
+    const span = n * STEP;
+    if (grid) {
+      for (let i = -n; i <= n; i++) {
+        ctx.lineWidth = i % 5 === 0 ? 1.3 : 1;
+        ctx.strokeStyle = i % 5 === 0 ? (dark ? '#45476a' : '#d6d9ed') : dark ? '#303349' : '#e9ebf6';
+        path([at(cx + i * STEP, cy - span), at(cx + i * STEP, cy + span)]);
+        path([at(cx - span, cy + i * STEP), at(cx + span, cy + i * STEP)]);
+      }
+    }
+    if (axes) {
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = dark ? '#aaaed4' : '#9398ba';
+      path([at(cx - span, cy), at(cx + span, cy)]);
+      path([at(cx, cy - span), at(cx, cy + span)]);
+      path([project({ x: cx, y: cy, z: -span }), project({ x: cx, y: cy, z: span })]);
+    }
+    // The small compass uses the same rotation, even when the grid is hidden.
+    const origin = project(view.origin);
+    const start = { x: 43, y: h - 44 };
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    const vector = [
+      [1, 0, 0, '#db4261', 'x'],
+      [0, -1, 0, '#00896d', 'y'],
+      [0, 0, 1, '#5367eb', 'z'],
+    ] as const;
+    for (const [x, y, z, color, caption] of vector) {
+      const p = project({ x: view.origin.x + x, y: view.origin.y + y, z: (view.origin.z ?? 0) + z });
+      const dx = (p.x - origin.x) / view.zoom,
+        dy = (p.y - origin.y) / view.zoom;
+      const end = { x: start.x + dx * 26, y: start.y + dy * 26 };
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      path([start, end]);
+      circle(end, 2.5);
+      ctx.fill();
+      if (Math.hypot(dx, dy) > 0.25) label(caption, start.x + dx * 36, start.y + dy * 36 + 4);
+    }
+  }
+  if (grid && !view) {
     ctx.lineWidth = 1;
     ctx.strokeStyle = dark ? '#303349' : '#e8e9f3';
     ctx.beginPath();
@@ -66,7 +119,7 @@ export function renderSketch(canvas: HTMLCanvasElement, options: RenderOptions) 
     }
     ctx.stroke();
   }
-  if (axes) {
+  if (axes && !view) {
     const cx = roundGrid(w / 2),
       cy = roundGrid(h / 2);
     ctx.strokeStyle = dark ? '#9192ae' : '#8c91a8';
@@ -141,12 +194,22 @@ export function renderSketch(canvas: HTMLCanvasElement, options: RenderOptions) 
         r = ((b.x - c.x) * len) / v,
         t = ((b.y - c.y) * len) / v;
       ctx.lineWidth = 1.6;
-      path([
-        { x: c.x + x, y: c.y + y },
-        { x: c.x + x + r, y: c.y + y + t },
-        { x: c.x + r, y: c.y + t },
-      ]);
+      path(
+        [
+          { x: c.x + x, y: c.y + y },
+          { x: c.x + x + r, y: c.y + y + t },
+          { x: c.x + r, y: c.y + t },
+        ].map((p) => project({ ...p, z: c.z }))
+      );
     }
+  }
+  for (const bridge of lens.bridges(options.parts)) {
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = bg;
+    path([bridge.from, bridge.to]);
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = bridge.front.color;
+    path([bridge.from, bridge.to]);
   }
   ctx.textAlign = 'center';
   ctx.font = 'italic bold 17px Georgia';

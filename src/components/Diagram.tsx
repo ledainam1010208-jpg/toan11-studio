@@ -1,3 +1,4 @@
+import { bridgeAt } from '../geometry/bridges';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { OrthographicCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -192,6 +193,25 @@ export function Diagram({
     controls.update();
     setFrame({ camera: cam.clone(), w, h });
   }
+  // A short gap in the farther stroke distinguishes a projection from an actual intersection.
+  const projected = segments
+    .filter((seg) => !seg.hidden)
+    .map((seg) => ({
+      seg,
+      ends: [seg.from, seg.to].map((id) => ({ ...project(points[id]), depth: vecDot(points[id], normal) })),
+    }));
+  const gaps = new Map<string, { x: number; y: number }[]>();
+  for (let i = 0; i < projected.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = projected[i],
+        b = projected[j];
+      const bridge = bridgeAt(a.ends, b.ends);
+      if (!bridge) continue;
+      const back = bridge.first ? b.seg : a.seg;
+      const list = gaps.get(back.id) ?? [];
+      list.push({ x: (bridge.from.x + bridge.to.x) / 2, y: (bridge.from.y + bridge.to.y) / 2 });
+      gaps.set(back.id, list);
+    }
   const focus = highlight?.split('').filter((id) => points[id]) ?? [];
   const center = project([0, 0, 0]);
   const placed: { x: number; y: number }[] = [];
@@ -265,7 +285,9 @@ export function Diagram({
           ))}
           {segments
             .filter((s) => !s.hidden)
-            .map((s) => {
+            .map((s, index) => {
+              const holes = gaps.get(s.id);
+              const mask = 'far-stroke-' + index;
               const rear = s.edgeIndex !== undefined && !visible[s.edgeIndex];
               const baseColor =
                 s.kind === 'edge'
@@ -283,22 +305,34 @@ export function Diagram({
                   : s.color || baseColor;
               return (
                 <g key={s.id}>
-                  {s.id === activeSegment && (
-                    <polyline
-                      fill="none"
-                      stroke={accent}
-                      strokeWidth="12"
-                      opacity=".26"
-                      points={path([points[s.from], points[s.to]])}
-                    />
+                  {holes && (
+                    <defs>
+                      <mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width={w} height={h}>
+                        <rect width={w} height={h} fill="white" />
+                        {holes.map((p, i) => (
+                          <ellipse key={i} cx={p.x} cy={p.y} rx="5" ry="5" fill="black" />
+                        ))}
+                      </mask>
+                    </defs>
                   )}
-                  {line(
-                    s.from,
-                    s.to,
-                    stroke,
-                    s.dashed ?? rear,
-                    s.kind === 'drawn' || s.kind === 'trace' ? 3 : rear || s.kind === 'aux' ? 1.9 : 2.3
-                  )}
+                  <g mask={holes ? 'url(#' + mask + ')' : undefined}>
+                    {s.id === activeSegment && (
+                      <polyline
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth="12"
+                        opacity=".26"
+                        points={path([points[s.from], points[s.to]])}
+                      />
+                    )}
+                    {line(
+                      s.from,
+                      s.to,
+                      stroke,
+                      s.dashed ?? rear,
+                      s.kind === 'drawn' || s.kind === 'trace' ? 3 : rear || s.kind === 'aux' ? 1.9 : 2.3
+                    )}
+                  </g>
                 </g>
               );
             })}

@@ -1,6 +1,7 @@
 export interface Pt2D {
   x: number;
   y: number;
+  z?: number;
 }
 
 export type RecognizedShape =

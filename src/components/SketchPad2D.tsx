@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
   Circle,
+  Rotate3D,
+  Minus,
+  Plus,
+  ScanEye,
+  Maximize2,
   Grid2X2,
   Sparkles,
   Trash2,
@@ -29,19 +34,32 @@ import {
   centerOf,
   dist,
   editPart,
-  hitPart,
+  atDepth,
+  zOf,
+  verticesOf,
+  xyz,
   interpolate,
   nearest,
   projection,
   roundGrid,
   rememberNames,
   sketchScene,
-  snap,
   STEP,
   transform,
   type Shape,
   type Part,
 } from '../geometry/sketch';
+import { areSkew } from '../geometry/intersections';
+import {
+  camera,
+  framing,
+  front,
+  oblique,
+  onPlane,
+  shiftDepth,
+  skewExample,
+  type View,
+} from '../geometry/sketchView';
 import { renderSketch, type RenderOptions } from '../geometry/renderSketch';
 import { RatioPicker, SegmentActions } from './SegmentActions';
 
@@ -55,9 +73,10 @@ const modes = [
   ['line', 'Nối đoạn', Slash, 'Chọn hai điểm hoặc kéo từ đầu đến cuối'],
   ['perp', 'Hạ ⊥ đường', Axis3D, 'Chọn điểm rồi chạm đường hoặc hai đầu mút'],
 ] as const;
-type Mode = (typeof modes)[number][0];
+type Mode = (typeof modes)[number][0] | 'orbit';
 type Gesture = {
   id: number;
+  view?: View;
   start: Point;
   part?: Part;
   center: Point;
@@ -80,6 +99,9 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
   const [past, setPast] = useState<Shape[][]>([]);
   const [future, setFuture] = useState<Shape[][]>([]);
   const [mode, setMode] = useState<Mode>('draw');
+  const [view, setView] = useState<View>();
+  const [plane, setPlane] = useState(0);
+  const level = view ? plane : 0;
   const [smart, setSmart] = useState(true);
   const [grid, setGrid] = useState(true);
   const [magnet, setMagnet] = useSaved('snap', true);
@@ -96,11 +118,43 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
   const scene = useMemo(() => sketchScene(preview ?? shapes), [preview, shapes]);
   const { parts, points } = scene;
   const part = parts.find((p) => p.key === selected);
-  const below = part?.ends?.some((p) => p.y < 90);
-  const description = modes.find((m) => m[0] === mode)![3];
+  function lens() {
+    const el = canvasRef.current;
+    return camera(view, el?.clientWidth ?? 0, el?.clientHeight ?? 0, level);
+  }
+  const below = part?.ends?.some((p) => lens().project(p).y < 85);
+  const crossings = points.filter((p) => p.type === 'cross');
+  const edgeOnHint = 'Mặt vẽ đang nhìn nghiêng sát cạnh. Đổi góc để đặt điểm.';
+  const levelLabel = (p: Point) => Number((zOf(p) / STEP).toFixed(2));
+  const selectedLevels = part
+    ? [...new Set((part.ends ?? verticesOf(part.shape).slice(0, 1)).map(levelLabel))]
+    : [];
+  const depthLabel = part
+    ? part.name + ' · z = ' + selectedLevels.join(' → ')
+    : 'Mặt vẽ · z = ' + plane / STEP;
+  const [a, b] = parts;
+  const skewPair =
+    parts.length === 2 &&
+    a.ends &&
+    b.ends &&
+    areSkew(xyz(a.ends[0]), xyz(a.ends[1]), xyz(b.ends[0]), xyz(b.ends[1]));
+  const description3D = part
+    ? 'Dùng − / + để nâng, hạ hình'
+    : skewPair
+      ? a.name + ' và ' + b.name + ' chéo nhau · Kéo để xoay'
+      : shapes.length
+        ? 'Kéo để xoay · Chạm nét để sửa'
+        : 'Chèn hình hoặc thử hai đoạn chéo nhau';
+
+  const description =
+    mode === 'orbit' || (view && mode === 'select' && part)
+      ? description3D
+      : modes.find((m) => m[0] === mode)![3];
   const first = picked.at(-1);
   const renderOptions: RenderOptions = {
     ...scene,
+    view,
+    level,
     dark: theme === 'chalkboard',
     grid,
     axes,
@@ -120,7 +174,22 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [active, scene, theme, grid, axes, labels, selected, first, stroke, dashed, color, target]);
+  }, [
+    active,
+    scene,
+    view,
+    level,
+    theme,
+    grid,
+    axes,
+    labels,
+    selected,
+    first,
+    stroke,
+    dashed,
+    color,
+    target,
+  ]);
   function clean() {
     gesture.current = null;
     trace([]);
@@ -136,8 +205,40 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
   function activate(next: Mode) {
     deactivate();
     clearSelection();
-    if (next === 'rotate') select(selected);
+    if (next === 'rotate' || next === 'orbit') select(selected);
     setMode(next);
+  }
+  function frame(list = shapes) {
+    const canvas = canvasRef.current!;
+    return framing(list, canvas.clientWidth, canvas.clientHeight);
+  }
+  function toggleSpace() {
+    if (view) {
+      setView(undefined);
+      setPlane(0);
+      activate('draw');
+    } else {
+      setView({ ...oblique, ...frame() });
+      activate('orbit');
+    }
+  }
+  function lift(delta: number) {
+    if (part) {
+      const moved = shapes.map((s) => (s.id === part.shape.id ? shiftDepth(s, delta) : s));
+      commit(moved, '', true);
+    } else {
+      setPlane(plane + delta);
+      say('');
+    }
+  }
+  function example() {
+    const el = canvasRef.current!;
+    const sample = skewExample(el.clientWidth, el.clientHeight);
+    const next = [...shapes, ...sample];
+    commit(next);
+    setView({ ...front, ...frame(next) });
+    setPlane(0);
+    setMode('orbit');
   }
   function commit(next: Shape[], note = '', keep = false) {
     setPast([...past.slice(-39), shapes]);
@@ -172,8 +273,10 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
         (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
       )
         return;
-      if (e.key === 'Escape') activate('draw');
-      else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.key === 'Escape') {
+        activate(view ? 'orbit' : 'draw');
+        select(undefined);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         remove();
       } else if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
@@ -232,13 +335,20 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     add({ ...pen(), kind: 'line', a, b });
   }
   function tap(p: Point) {
-    const vertex = nearest(p, points, 15);
-    const edge = hitPart(
+    const camera = lens();
+    const vertex = camera.pick(p, points, !!view && mode !== 'point');
+    const edge = camera.hit(
       p,
       parts.filter((it) => it.ends)
     );
-    const q = snap(p, magnet, points);
+    const q = camera.locate(p, points, magnet, !!view && mode !== 'point');
     say('');
+    if (!q) {
+      if (!first && edge && (mode === 'midpoint' || mode === 'ratio'))
+        return divide(edge, mode === 'midpoint' ? 0.5 : ratio);
+      say(edgeOnHint);
+      return;
+    }
     if (mode === 'point') return place(q);
     if (mode === 'line') {
       if (!first) return pick([q]);
@@ -273,14 +383,15 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     }
   }
   function stamp(kind: 'triangle' | 'square' | 'circle') {
-    activate('draw');
+    activate(view ? 'orbit' : 'draw');
+    select(undefined);
     const el = canvasRef.current!;
-    const x = roundGrid(el.clientWidth / 2),
-      y = roundGrid(el.clientHeight / 2);
+    const x = roundGrid(view?.origin.x ?? el.clientWidth / 2),
+      y = roundGrid(view?.origin.y ?? el.clientHeight / 2);
     const r =
       STEP *
       Math.max(1, Math.min(3, Math.floor((Math.min(el.clientWidth, el.clientHeight) - 64) / (2 * STEP))));
-    if (kind === 'circle') return add({ ...pen(), kind: 'circle', cx: x, cy: y, r });
+    if (kind === 'circle') return add({ ...pen(), kind: 'circle', cx: x, cy: y, r, depth: level });
     const square = kind === 'square';
     const a = { x: x - r, y: y - r },
       b = { x: x + r, y: y - r },
@@ -290,7 +401,7 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
       ...pen(),
       kind: 'polygon',
       shapeName: square ? 'Hình vuông' : 'Tam giác vuông',
-      points: square ? [a, b, c, d] : [a, d, c],
+      points: (square ? [a, b, c, d] : [a, d, c]).map((p) => atDepth(p, level)),
       rightAngleIndex: square ? 0 : 1,
     });
   }
@@ -304,6 +415,10 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     );
   }
   function recenter() {
+    if (view) {
+      setView({ ...view, ...frame() });
+      return;
+    }
     if (!shapes.length) return;
     const center = centerOf(shapes),
       canvas = canvasRef.current!;
@@ -319,24 +434,46 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
   function down(e: PointerEvent<HTMLCanvasElement>) {
     if (e.button !== 0 || !e.isPrimary || gesture.current) return;
     const start = local(e),
-      hit = hitPart(start, parts);
+      hit = lens().hit(start, parts);
     e.currentTarget.setPointerCapture(e.pointerId);
     const shapeId = mode === 'rotate' ? part?.shape.id : hit?.shape.id;
     if (mode === 'select') select(hit?.key);
     const center = centerOf(shapeId ? shapes.filter((s) => s.id === shapeId) : shapes);
-    gesture.current = { id: e.pointerId, start, center, part: hit, shapeId, path: [start], moved: false };
+    gesture.current = {
+      id: e.pointerId,
+      view,
+      start,
+      center,
+      part: hit,
+      shapeId,
+      path: [start],
+      moved: false,
+    };
     say('');
   }
-  function moving(g: Gesture, p: Point) {
-    const dx = p.x - g.start.x,
-      dy = p.y - g.start.y;
+  function revolve(g: Gesture, p: Point) {
+    if (!g.view) return;
+    const yaw = g.view.yaw + (p.x - g.start.x) * 0.009;
+    const pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, g.view.pitch + (p.y - g.start.y) * 0.009));
+    setView({ ...g.view, yaw, pitch });
+  }
+  function moving(g: Gesture, screen: Point) {
+    const camera = lens();
+    const p = camera.unproject(screen),
+      start = camera.unproject(g.start);
+    if (!p || !start) {
+      say(edgeOnHint);
+      return shapes;
+    }
+    const dx = p.x - start.x,
+      dy = p.y - start.y;
     const { center, shapeId } = g;
     let angle = 0,
       x = 0,
       y = 0;
     if (mode === 'rotate') {
       angle =
-        Math.atan2(p.y - center.y, p.x - center.x) - Math.atan2(g.start.y - center.y, g.start.x - center.x);
+        Math.atan2(p.y - center.y, p.x - center.x) - Math.atan2(start.y - center.y, start.x - center.x);
       const step = Math.PI / 12;
       if (Math.abs(angle - Math.round(angle / step) * step) < 0.045)
         angle = Math.round(angle / step) * step;
@@ -352,6 +489,7 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     const p = local(e);
     if (!g.moved && dist(p, g.start) < 5) return;
     g.moved = true;
+    if (mode === 'orbit') return revolve(g, p);
     if (mode === 'select' || mode === 'rotate') {
       if (shapes.length && (mode === 'rotate' || g.part)) show(moving(g, p));
       return;
@@ -359,12 +497,19 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     if (mode === 'draw') {
       if (dist(g.path.at(-1)!, p) >= 2) g.path.push(p);
       trace([...g.path]);
-      if (smart) setTarget(snap(p, magnet, points));
+      if (smart) {
+        const camera = lens();
+        const q = camera.locate(p, points, magnet, false);
+        if (q) setTarget(camera.project(q));
+      }
     }
     if (mode === 'line') {
-      const end = snap(p, magnet, points);
-      trace([first ?? snap(g.start, magnet, points), end]);
-      setTarget(end);
+      const camera = lens();
+      const end = camera.locate(p, points, magnet, !!view);
+      const start = first ?? camera.locate(g.start, points, magnet, !!view);
+      if (!end || !start) return;
+      trace([camera.project(start), camera.project(end)]);
+      setTarget(camera.project(end));
     }
   }
   function up(e: PointerEvent<HTMLCanvasElement>) {
@@ -373,12 +518,25 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
     const p = local(e);
     const moved = g.moved || dist(g.start, p) >= 5;
     clean();
+    if (mode === 'orbit') {
+      if (moved) return revolve(g, p);
+      select(g.part?.key);
+      return;
+    }
     if (mode === 'select' || mode === 'rotate') {
       if (moved && shapes.length && (mode === 'rotate' || g.part)) commit(moving(g, p), '', true);
       return;
     }
-    if (mode === 'line' && moved)
-      return connect(first ?? snap(g.start, magnet, points), snap(p, magnet, points));
+    const camera = lens();
+    if (mode === 'line' && moved) {
+      const a = first ?? camera.locate(g.start, points, magnet, !!view),
+        b = camera.locate(p, points, magnet, !!view);
+      if (!a || !b) {
+        say(edgeOnHint);
+        return;
+      }
+      return connect(a, b);
+    }
     if (mode !== 'draw') return tap(p);
     if (!moved) {
       if (g.part) {
@@ -387,10 +545,15 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
       }
       return;
     }
-    const raw = [...g.path, p];
+    if (!camera.unproject(p)) {
+      say(edgeOnHint);
+      return;
+    }
+    const raw = [...g.path, p].map((v) => atDepth(camera.unproject(v)!, 0));
     if (raw.length === 2) raw.splice(1, 0, interpolate(g.start, p, 0.5));
     const result = recognizeAndBeautifyStroke(raw, { ...pen(), autoBeautify: smart });
-    const final = smart ? align(result, magnet, points) : result;
+    const flat = smart ? align(result, magnet, onPlane(points, level)) : result;
+    const final = flat && shiftDepth(flat, level);
     if (!final) {
       say('Nét quá ngắn để căn ô. Kéo dài hơn hoặc tắt Căn ô.');
       return;
@@ -427,6 +590,15 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
             <Circle />
             Tròn
           </button>
+          <button
+            className="space-toggle"
+            title={view ? 'Trở về bảng phẳng' : 'Xoay bảng trong không gian'}
+            aria-pressed={!!view}
+            onClick={toggleSpace}
+          >
+            <Rotate3D />
+            {view ? 'Về 2D' : 'Xoay 3D'}
+          </button>
         </div>
         <div>
           <button
@@ -457,7 +629,11 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
           <button title="Bật/tắt lưới ô ly" aria-pressed={grid} onClick={() => setGrid(!grid)}>
             <Grid2X2 />
           </button>
-          <button title="Trục Oxy" aria-pressed={axes} onClick={() => setAxes(!axes)}>
+          <button
+            title={view ? 'Trục Oxyz' : 'Trục Oxy'}
+            aria-pressed={axes}
+            onClick={() => setAxes(!axes)}
+          >
             <Axis3D />
           </button>
           <button title="Hiện tên điểm" aria-pressed={labels} onClick={() => setLabels(!labels)}>
@@ -494,6 +670,81 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
           </button>
         </div>
       </div>
+      {view && (
+        <div className="space-tools" aria-label="Góc nhìn và độ sâu" role="group">
+          <button title="Kéo để xoay 3D" aria-pressed={mode === 'orbit'} onClick={() => activate('orbit')}>
+            <Rotate3D /> Xoay
+          </button>
+          <label title="Góc nhìn bảng vẽ">
+            <ScanEye />
+            <select
+              aria-label="Góc nhìn bảng vẽ"
+              value={
+                view.yaw === 0 && view.pitch === 0
+                  ? 'front'
+                  : view.yaw === oblique.yaw && view.pitch === oblique.pitch
+                    ? 'tilt'
+                    : view.yaw === Math.PI / 2 && view.pitch === 0
+                      ? 'side'
+                      : 'free'
+              }
+              onChange={(e) => {
+                const pose =
+                  e.target.value === 'front'
+                    ? front
+                    : e.target.value === 'side'
+                      ? { yaw: Math.PI / 2, pitch: 0 }
+                      : oblique;
+                setView({ ...view, ...pose });
+                say('');
+              }}
+            >
+              <option value="tilt">Góc xiên</option>
+              <option value="front">Chính diện</option>
+              <option value="side">Nhìn cạnh</option>
+              <option value="free" disabled>
+                Tự do
+              </option>
+            </select>
+          </label>
+          <div className="level-stepper">
+            <button
+              aria-label={part ? 'Hạ hình một ô' : 'Hạ mặt vẽ một ô'}
+              title="Giảm độ sâu một ô"
+              onClick={() => lift(-STEP)}
+            >
+              <Minus />
+            </button>
+            <output title="Độ sâu tính theo ô">{depthLabel}</output>
+            <button
+              aria-label={part ? 'Nâng hình một ô' : 'Nâng mặt vẽ một ô'}
+              title="Tăng độ sâu một ô"
+              onClick={() => lift(STEP)}
+            >
+              <Plus />
+            </button>
+          </div>
+          <button
+            title="Thu khung nhìn"
+            aria-label="Thu nhỏ bảng"
+            disabled={view.zoom <= 0.12}
+            onClick={() => setView({ ...view, zoom: view.zoom / 1.25 })}
+          >
+            <Minus />
+          </button>
+          <button title="Vừa khung nhìn" onClick={recenter}>
+            <Maximize2 />
+          </button>
+          <button
+            title="Phóng khung nhìn"
+            aria-label="Phóng to bảng"
+            disabled={view.zoom > 3}
+            onClick={() => setView({ ...view, zoom: view.zoom * 1.25 })}
+          >
+            <Plus />
+          </button>
+        </div>
+      )}
       <div className={'sketch-paper mode-' + mode + (below ? ' actions-below' : '')}>
         <canvas
           ref={canvasRef}
@@ -506,7 +757,12 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
             if (gesture.current) clean();
           }}
         />
-        {part && mode === 'select' && !annotating && (
+        {view && mode === 'orbit' && !shapes.length && !annotating && (
+          <button className="skew-example" onClick={example}>
+            Thử hai đoạn chéo nhau
+          </button>
+        )}
+        {part && (mode === 'select' || mode === 'orbit') && !annotating && (
           <SegmentActions
             label={part.name}
             color={part.color}
@@ -538,6 +794,11 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
         )}
       </div>
       <div className="sketch-status">
+        {view && (
+          <span className="cross-count" title="Số giao điểm được tạo tự động">
+            {crossings.length} giao điểm
+          </span>
+        )}
         <span role="status">
           {!saved
             ? 'Chưa lưu được. Hãy tải bảng vẽ PNG.'
@@ -569,7 +830,7 @@ export function SketchPad2D({ theme, color, active, annotating, deactivate }: Pr
           ))}
         </select>
       </div>
-      <div className="construct" role="group" aria-label="Dựng hình phẳng">
+      <div className="construct" role="group" aria-label={view ? 'Dựng trên bảng 3D' : 'Dựng hình phẳng'}>
         {modes.map(([id, label, Icon, hint]) => (
           <button
             key={id}

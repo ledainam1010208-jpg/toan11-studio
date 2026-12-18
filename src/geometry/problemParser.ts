@@ -1,4 +1,4 @@
-import { buildScene, planeThrough, planeHit, segmentHit } from './intersections';
+import { areSkew, buildScene, planeThrough, planeHit, segmentHit } from './intersections';
 import { vecLen, vecSub } from './visibility';
 import { SOLID_PRESETS } from './solids';
 import type { ConstructionItem, SolidPresetId } from './types';
@@ -228,6 +228,7 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
       end = points[a[1]];
     if (!start || !end) continue;
     let hit;
+    let skew = false;
     if (right.startsWith('(')) {
       const ids = right.match(/[A-Z]'?/g);
       if (!ids || ids.length < 3 || ids.some((id) => !points[id])) continue;
@@ -247,12 +248,18 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
       const b = splitTwoPoints(right);
       if (!b || !points[b[0]] || !points[b[1]]) continue;
       hit = segmentHit(start, end, points[b[0]], points[b[1]]);
+      skew = areSkew(start, end, points[b[0]], points[b[1]]);
       addSegment(...b, palette[1]);
     }
     addSegment(...a, palette[0]);
     const scene = buildScene(solid, constructions);
     if (!hit) {
-      summary.push(left + ' và ' + right + ' không có giao điểm duy nhất trên đoạn');
+      summary.push(
+        left +
+          ' và ' +
+          right +
+          (skew ? ' chéo nhau, không có giao điểm' : ' không có giao điểm duy nhất trên đoạn')
+      );
       continue;
     }
     const pos = hit;

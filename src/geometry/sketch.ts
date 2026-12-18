@@ -1,3 +1,4 @@
+import type { Vec3 } from './types';
 import { segmentHit } from './intersections';
 import { pointToSegmentDist, type Pt2D as Point, type RecognizedShape } from '../math/sketchRecognizer';
 
@@ -8,18 +9,29 @@ type Side = Partial<Ink> & { hidden?: boolean; marks?: number[] };
 export type Shape = (RecognizedShape | ({ id: string; kind: 'point'; p: Point } & Ink)) & {
   sides?: Record<number, Side>;
   names?: string[];
+  // A circle lies in the plane z = depth. Other shapes store z per vertex.
+  depth?: number;
 };
 export type Part = Ink & { shape: Shape; index: number; key: string; ends?: [Point, Point]; name: string };
 export type Vertex = Point & { name: string; type: 'vertex' | 'mark' | 'cross' };
-export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export const zOf = (p: Point) => p.z ?? 0;
+export const xyz = (p: Point): Vec3 => [p.x, p.y, zOf(p)];
+export const atDepth = (p: Point, z: number): Point => (z ? { x: p.x, y: p.y, z } : { x: p.x, y: p.y });
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, zOf(a) - zOf(b));
 export const interpolate = (a: Point, b: Point, t: number) => ({
   x: a.x + (b.x - a.x) * t,
   y: a.y + (b.y - a.y) * t,
+  ...(a.z || b.z ? { z: zOf(a) + (zOf(b) - zOf(a)) * t } : {}),
 });
 export function projection(p: Point, a: Point, b: Point) {
   const length = dist(a, b);
   if (length < EPS) return;
-  return interpolate(a, b, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (length * length));
+  return interpolate(
+    a,
+    b,
+    ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y) + (zOf(p) - zOf(a)) * (zOf(b) - zOf(a))) /
+      (length * length)
+  );
 }
 export function nearest(p: Point, points: Vertex[], radius = 14) {
   let found: Vertex | undefined;
@@ -77,7 +89,7 @@ export function verticesOf(s: Shape): Point[] {
     case 'point':
       return [s.p];
     case 'circle':
-      return [{ x: s.cx, y: s.cy }];
+      return [atDepth({ x: s.cx, y: s.cy }, s.depth ?? 0)];
   }
 }
 export function centerOf(shapes: Shape[]) {
@@ -95,13 +107,13 @@ export function centerOf(shapes: Shape[]) {
     }
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
-export function transform(s: Shape, center: Point, angle: number, dx = 0, dy = 0): Shape {
+export function transform(s: Shape, center: Point, angle: number, dx = 0, dy = 0, dz = 0): Shape {
   const c = Math.cos(angle),
     t = Math.sin(angle);
   function map(p: Point) {
     const x = p.x - center.x,
       y = p.y - center.y;
-    return { x: center.x + dx + x * c - y * t, y: center.y + dy + x * t + y * c };
+    return atDepth({ x: center.x + dx + x * c - y * t, y: center.y + dy + x * t + y * c }, zOf(p) + dz);
   }
   switch (s.kind) {
     case 'line':
@@ -113,7 +125,7 @@ export function transform(s: Shape, center: Point, angle: number, dx = 0, dy = 0
       return { ...s, p: map(s.p) };
     case 'circle': {
       const p = map({ x: s.cx, y: s.cy });
-      return { ...s, cx: p.x, cy: p.y };
+      return { ...s, cx: p.x, cy: p.y, depth: (s.depth ?? 0) + dz };
     }
   }
 }
@@ -147,33 +159,44 @@ function crossings(one: Part, two: Part): Point[] {
   if (one.ends && two.ends) {
     const [a, b] = one.ends,
       [c, d] = two.ends;
-    const p = segmentHit([a.x, a.y, 0], [b.x, b.y, 0], [c.x, c.y, 0], [d.x, d.y, 0]);
-    return p ? [{ x: p[0], y: p[1] }] : [];
+    const p = segmentHit(xyz(a), xyz(b), xyz(c), xyz(d));
+    return p ? [atDepth({ x: p[0], y: p[1] }, p[2])] : [];
   }
   if (one.ends) return crossings(two, one);
   const s = one.shape;
   if (s.kind !== 'circle') return [];
-  const center = { x: s.cx, y: s.cy };
+  const z = s.depth ?? 0,
+    center = atDepth({ x: s.cx, y: s.cy }, z);
   if (two.ends) {
     const [a, b] = two.ends;
+    const dz = zOf(b) - zOf(a);
+    if (Math.abs(dz) > 1e-9) {
+      const t = (z - zOf(a)) / dz;
+      if (t < 0 || t > 1) return [];
+      const p = interpolate(a, b, t);
+      return Math.abs(dist(center, p) - s.r) < 1e-7 ? [p] : [];
+    }
+    if (Math.abs(zOf(a) - z) > 1e-9) return [];
     const foot = projection(center, a, b);
     if (!foot) return [];
     const sq = s.r * s.r - dist(center, foot) ** 2;
     if (sq < -EPS) return [];
     const step = Math.sqrt(Math.max(0, sq)) / dist(a, b);
     return [step, -step]
-      .map((k) => ({ x: foot.x + k * (b.x - a.x), y: foot.y + k * (b.y - a.y) }))
+      .map((k) => atDepth({ x: foot.x + k * (b.x - a.x), y: foot.y + k * (b.y - a.y) }, z))
       .filter((p) => pointToSegmentDist(p, a, b) < EPS);
   }
   const other = two.shape;
-  if (other.kind !== 'circle') return [];
-  const end = { x: other.cx, y: other.cy },
+  if (other.kind !== 'circle' || Math.abs((other.depth ?? 0) - z) > 1e-9) return [];
+  const end = atDepth({ x: other.cx, y: other.cy }, z),
     length = dist(center, end);
   if (length < EPS || length > s.r + other.r + EPS || length < Math.abs(s.r - other.r) - EPS) return [];
   const offset = (s.r ** 2 - other.r ** 2 + length ** 2) / (2 * length);
   const base = interpolate(center, end, offset / length);
   const f = Math.sqrt(Math.max(0, s.r ** 2 - offset ** 2)) / length;
-  return [f, -f].map((k) => ({ x: base.x - (end.y - center.y) * k, y: base.y + (end.x - center.x) * k }));
+  return [f, -f].map((k) =>
+    atDepth({ x: base.x - (end.y - center.y) * k, y: base.y + (end.x - center.x) * k }, z)
+  );
 }
 
 export function sketchScene(shapes: Shape[]) {
@@ -195,7 +218,7 @@ export function sketchScene(shapes: Shape[]) {
     const name =
       (preferred && !taken.has(preferred) ? preferred : [...pools[type]].find(available)) || 'P' + index++;
     taken.add(name);
-    const vertex = { x: p.x, y: p.y, name, type };
+    const vertex = { ...atDepth(p, zOf(p)), name, type };
     points.push(vertex);
     return vertex;
   }
