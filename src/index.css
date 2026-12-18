@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+:root {
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Chalkboard (Dark Room Projector) Theme */
+[data-theme='chalkboard'] {
+  --bg-app: #0c1116;
+  --bg-panel: #121922;
+  --bg-elevated: #192330;
+  --bg-canvas: #0d141c;
+  --border-subtle: rgba(226, 232, 240, 0.12);
+  --border-strong: rgba(226, 232, 240, 0.24);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --chalk-yellow: #facc15;
+  --chalk-coral: #fb7185;
+  --chalk-mint: #34d399;
+}
+
+/* Whiteboard (Daytime / Online Zoom) Theme */
+[data-theme='whiteboard'] {
+  --bg-app: #eef2f6;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-canvas: #f8fafc;
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.24);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --chalk-yellow: #b45309;
+  --chalk-coral: #e11d48;
+  --chalk-mint: #059669;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.katex {
+  font-size: 1.08em;
+}
+
+.katex-display {
+  margin: 0.45rem 0 !important;
+}
+
+/* Subtle scrollbar for solution panel */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
