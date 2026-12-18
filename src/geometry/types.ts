@@ -48,6 +48,16 @@ export interface SolidDefinition {
 
 export type ConstructionItem =
   | {
+      kind: 'intersection';
+      id: string;
+      sources: string[];
+      label: string;
+      position: Vec3;
+      step: number;
+      color: string;
+    }
+  | { kind: 'edge_style'; id: string; hidden?: boolean; dashed?: boolean; step: number; color: string }
+  | {
       id: string;
       kind: 'point_ratio';
       label: string;
@@ -70,6 +80,7 @@ export type ConstructionItem =
   | {
       id: string;
       kind: 'perpendicular_line';
+      dashed?: boolean;
       label: string;
       from: string;
       lineA: string;
@@ -80,6 +91,7 @@ export type ConstructionItem =
   | {
       id: string;
       kind: 'perpendicular_plane';
+      dashed?: boolean;
       label: string;
       from: string;
       planeA: string;
@@ -124,14 +136,7 @@ export interface LessonSlide {
 }
 
 export type ToolMode =
-  | 'orbit'
-  | 'midpoint'
-  | 'ratio'
-  | 'segment'
-  | 'perp_line'
-  | 'perp_plane'
-  | 'plane'
-  | 'cross_section';
+  'orbit' | 'midpoint' | 'ratio' | 'segment' | 'perp_line' | 'perp_plane' | 'plane' | 'cross_section';
 
 export type CameraPreset = 'textbook' | 'top' | 'front' | 'isometric';
 

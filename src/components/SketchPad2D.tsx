@@ -1,498 +1,587 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import {
+  Circle,
+  Grid2X2,
+  Sparkles,
+  Trash2,
+  Triangle,
+  Undo2,
+  Square,
+  Download,
+  Redo2,
+  Magnet,
+  Pencil,
+  MousePointer2,
+  RotateCw,
+  CircleDot,
+  Slash,
+  Divide,
+  Axis3D,
+  Waypoints,
+  Focus,
+  Tags,
+} from 'lucide-react';
 import { download, useSaved } from '../storage';
-import { Download, Redo2 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import { Circle, Grid, Minus, PenTool, Sparkles, Trash2, Triangle, Undo2, Square } from 'lucide-react';
 import type { BoardTheme } from '../geometry/types';
-import { recognizeAndBeautifyStroke, type Pt2D, type RecognizedShape } from '../math/sketchRecognizer';
+import { recognizeAndBeautifyStroke, type Pt2D as Point } from '../math/sketchRecognizer';
+import {
+  align,
+  centerOf,
+  dist,
+  editPart,
+  hitPart,
+  interpolate,
+  nearest,
+  projection,
+  roundGrid,
+  rememberNames,
+  sketchScene,
+  snap,
+  STEP,
+  transform,
+  type Shape,
+  type Part,
+} from '../geometry/sketch';
+import { renderSketch, type RenderOptions } from '../geometry/renderSketch';
+import { RatioPicker, SegmentActions } from './SegmentActions';
 
-interface SketchPad2DProps {
+const modes = [
+  ['draw', 'Vẽ tay', Pencil, 'Vẽ một nét hoặc hình khép kín'],
+  ['select', 'Chọn đoạn', MousePointer2, 'Chạm nét để sửa, kéo để di chuyển hình'],
+  ['rotate', 'Xoay hình', RotateCw, 'Kéo quanh tâm để xoay hình hoặc cả bảng'],
+  ['point', 'Đặt điểm', CircleDot, 'Chạm vào ô lưới để thêm điểm'],
+  ['midpoint', 'Trung điểm', Divide, 'Chọn đoạn hoặc hai đầu mút'],
+  ['ratio', 'Chia tỉ lệ', Waypoints, 'Chọn đoạn hoặc hai đầu mút theo thứ tự'],
+  ['line', 'Nối đoạn', Slash, 'Chọn hai điểm hoặc kéo từ đầu đến cuối'],
+  ['perp', 'Hạ ⊥ đường', Axis3D, 'Chọn điểm rồi chạm đường hoặc hai đầu mút'],
+] as const;
+type Mode = (typeof modes)[number][0];
+type Gesture = {
+  id: number;
+  start: Point;
+  part?: Part;
+  center: Point;
+  shapeId?: string;
+  path: Point[];
+  moved: boolean;
+};
+interface Props {
   theme: BoardTheme;
+  color: string;
+  active: boolean;
+  annotating: boolean;
+  deactivate: () => void;
 }
 
-const COLORS = [
-  { hex: '#f1f5f9', darkOnly: true, label: 'Trắng phấn' },
-  { hex: '#0f172a', lightOnly: true, label: 'Đen mực' },
-  { hex: '#dd8922', label: 'Vàng' },
-  { hex: '#7652ef', label: 'Xanh dương' },
-  { hex: '#fb7185', label: 'Đỏ san hô' },
-  { hex: '#069978', label: 'Xanh ngọc' },
-];
-
-export const SketchPad2D: React.FC<SketchPad2DProps> = ({ theme }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  const [shapes, setShapes, saved] = useSaved<RecognizedShape[]>('sketch', []);
-  const [redo, setRedo] = useState<RecognizedShape[]>([]);
-  const [autoBeautify, setAutoBeautify] = useState<boolean>(true);
-  const [dashed, setDashed] = useState<boolean>(false);
-  const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [showAxes, setShowAxes] = useState<boolean>(false);
-  const [activeColor, setActiveColor] = useState<string>('#7652ef');
-  const [lastRecognizedMsg, setLastRecognizedMsg] = useState<string>(
-    'Vẽ một hình rồi thả tay để tự chỉnh nét.'
-  );
-
-  const drawingPointsRef = useRef<Pt2D[] | null>(null);
-  const [previewStroke, setPreviewStroke] = useState<Pt2D[] | null>(null);
-
-  // Tập hợp toàn bộ các đỉnh đang có trên bảng để bắt dính (snap) khi vẽ nối nét
-  function collectExistingVertices(list: RecognizedShape[]): Pt2D[] {
-    const pts: Pt2D[] = [];
-    for (const s of list) {
-      if (s.kind === 'line') {
-        pts.push(s.a, s.b);
-      } else if (s.kind === 'polygon') {
-        pts.push(...s.points);
-      } else if (s.kind === 'circle') {
-        pts.push({ x: s.cx, y: s.cy });
-      }
-    }
-    return pts;
+export function SketchPad2D({ theme, color, active, annotating, deactivate }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const [shapes, setShapes, saved] = useSaved<Shape[]>('sketch', []);
+  const [past, setPast] = useState<Shape[][]>([]);
+  const [future, setFuture] = useState<Shape[][]>([]);
+  const [mode, setMode] = useState<Mode>('draw');
+  const [smart, setSmart] = useState(true);
+  const [grid, setGrid] = useState(true);
+  const [magnet, setMagnet] = useSaved('snap', true);
+  const [axes, setAxes] = useState(false);
+  const [labels, setLabels] = useState(true);
+  const [dashed, setDashed] = useState(false);
+  const [ratio, setRatio] = useState(1 / 3);
+  const [selected, select] = useState<string>();
+  const [picked, pick] = useState<Point[]>([]);
+  const [preview, show] = useState<Shape[]>();
+  const [stroke, trace] = useState<Point[]>([]);
+  const [target, setTarget] = useState<Point>();
+  const [message, say] = useState('');
+  const scene = useMemo(() => sketchScene(preview ?? shapes), [preview, shapes]);
+  const { parts, points } = scene;
+  const part = parts.find((p) => p.key === selected);
+  const below = part?.ends?.some((p) => p.y < 90);
+  const description = modes.find((m) => m[0] === mode)![3];
+  const first = picked.at(-1);
+  const renderOptions: RenderOptions = {
+    ...scene,
+    dark: theme === 'chalkboard',
+    grid,
+    axes,
+    labels: labels || picked.length > 0,
+    selected,
+    first,
+    stroke,
+    dashed,
+    color,
+    target,
+  };
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current!;
+    if (!active) return;
+    const draw = () => renderSketch(canvas, renderOptions);
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [active, scene, theme, grid, axes, labels, selected, first, stroke, dashed, color, target]);
+  function clean() {
+    gesture.current = null;
+    trace([]);
+    show(undefined);
+    setTarget(undefined);
   }
-
-  // Vẽ lại toàn bộ bảng 2D
+  function clearSelection() {
+    select(undefined);
+    pick([]);
+    say('');
+    clean();
+  }
+  function activate(next: Mode) {
+    deactivate();
+    clearSelection();
+    if (next === 'rotate') select(selected);
+    setMode(next);
+  }
+  function commit(next: Shape[], note = '', keep = false) {
+    setPast([...past.slice(-39), shapes]);
+    setFuture([]);
+    setShapes(rememberNames(next));
+    if (!keep) select(undefined);
+    pick([]);
+    say(note);
+  }
+  function undo() {
+    if (!past.length) return;
+    clearSelection();
+    setShapes(past[past.length - 1]);
+    setPast(past.slice(0, -1));
+    setFuture([...future, shapes]);
+  }
+  function redo() {
+    if (!future.length) return;
+    clearSelection();
+    setShapes(future[future.length - 1]);
+    setFuture(future.slice(0, -1));
+    setPast([...past, shapes]);
+  }
+  function remove() {
+    if (part) commit(editPart(shapes, part, { hidden: true }), 'Đã xóa ' + part.name);
+  }
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const draw = () => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const isDark = theme === 'chalkboard';
-      ctx.fillStyle = isDark ? '#181a2b' : '#ffffff';
-      ctx.fillRect(0, 0, w, h);
-
-      // 1. Lưới ô ly nhẹ
-      if (showGrid) {
-        const step = 32;
-        ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.09)' : 'rgba(15,23,42,0.07)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += step) {
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, h);
-        }
-        for (let y = 0; y <= h; y += step) {
-          ctx.moveTo(0, y);
-          ctx.lineTo(w, y);
-        }
-        ctx.stroke();
-      }
-
-      // 2. Hệ trục Oxy 1-click nếu bật
-      if (showAxes) {
-        const cx = Math.round(w / 2);
-        const cy = Math.round(h / 2);
-        ctx.save();
-        ctx.strokeStyle = isDark ? 'rgba(226,232,240,0.45)' : 'rgba(15,23,42,0.45)';
-        ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(20, cy);
-        ctx.lineTo(w - 20, cy);
-        ctx.moveTo(cx, h - 20);
-        ctx.lineTo(cx, 20);
-        ctx.stroke();
-        ctx.font = '600 13px "JetBrains Mono", monospace';
-        ctx.fillText('x', w - 30, cy - 8);
-        ctx.fillText('y', cx + 10, 30);
-        ctx.fillText('O', cx - 16, cy + 16);
-        ctx.restore();
-      }
-
-      // 3. Vẽ từng hình đã nhận diện chuẩn
-      for (const shape of shapes) {
-        ctx.save();
-        const strokeColor =
-          shape.color === '#f1f5f9' && !isDark
-            ? '#0f172a'
-            : shape.color === '#0f172a' && isDark
-              ? '#f1f5f9'
-              : shape.color;
-        ctx.strokeStyle = strokeColor;
-        ctx.fillStyle = strokeColor;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        if (shape.dashed) ctx.setLineDash([9, 6]);
-
-        if (shape.kind === 'line') {
-          ctx.beginPath();
-          ctx.moveTo(shape.a.x, shape.a.y);
-          ctx.lineTo(shape.b.x, shape.b.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          for (const endPt of [shape.a, shape.b]) {
-            ctx.beginPath();
-            ctx.arc(endPt.x, endPt.y, 3.6, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (shape.kind === 'circle') {
-          ctx.beginPath();
-          ctx.arc(shape.cx, shape.cy, shape.r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.arc(shape.cx, shape.cy, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.font = '600 13px "JetBrains Mono", monospace';
-          ctx.fillText('O', shape.cx + 7, shape.cy - 6);
-        } else if (shape.kind === 'polygon') {
-          ctx.beginPath();
-          shape.points.forEach((p, idx) => {
-            if (idx === 0) ctx.moveTo(p.x, p.y);
-            else ctx.lineTo(p.x, p.y);
-          });
-          ctx.closePath();
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Vẽ ký hiệu góc vuông nếu là tam giác vuông / hình vuông / hình chữ nhật
-          if (shape.rightAngleIndex !== undefined) {
-            const n = shape.points.length;
-            const i = shape.rightAngleIndex;
-            const c = shape.points[i];
-            const prev = shape.points[(i + n - 1) % n];
-            const next = shape.points[(i + 1) % n];
-            const uLen = Math.hypot(prev.x - c.x, prev.y - c.y) || 1;
-            const vLen = Math.hypot(next.x - c.x, next.y - c.y) || 1;
-            const s = 14;
-            const ux = ((prev.x - c.x) / uLen) * s;
-            const uy = ((prev.y - c.y) / uLen) * s;
-            const vx = ((next.x - c.x) / vLen) * s;
-            const vy = ((next.y - c.y) / vLen) * s;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(c.x + ux, c.y + uy);
-            ctx.lineTo(c.x + ux + vx, c.y + uy + vy);
-            ctx.lineTo(c.x + vx, c.y + vy);
-            ctx.stroke();
-          }
-
-          // Chấm đỉnh & nhãn A, B, C, D
-          const cx = shape.points.reduce((a, p) => a + p.x, 0) / shape.points.length;
-          const cy = shape.points.reduce((a, p) => a + p.y, 0) / shape.points.length;
-          ctx.font = '700 13px "JetBrains Mono", monospace';
-          shape.points.forEach((p, idx) => {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 3.8, 0, Math.PI * 2);
-            ctx.fill();
-            const label = shape.vertexLabels?.[idx];
-            if (label) {
-              const dx = p.x - cx;
-              const dy = p.y - cy;
-              const d = Math.hypot(dx, dy) || 1;
-              ctx.fillText(label, p.x + (dx / d) * 14 - 4, p.y + (dy / d) * 14 + 4);
-            }
-          });
-        } else if (shape.kind === 'freehand' && shape.points.length > 1) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x, shape.points[0].y);
-          for (let i = 1; i < shape.points.length; i++) {
-            ctx.lineTo(shape.points[i].x, shape.points[i].y);
-          }
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // 4. Vẽ nét tay đang kéo trực tiếp
-      if (previewStroke && previewStroke.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = activeColor;
-        ctx.lineWidth = 2.4;
-        ctx.globalAlpha = 0.72;
-        if (dashed) ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.moveTo(previewStroke[0].x, previewStroke[0].y);
-        for (let i = 1; i < previewStroke.length; i++) {
-          ctx.lineTo(previewStroke[i].x, previewStroke[i].y);
-        }
-        ctx.stroke();
-        ctx.restore();
+    if (!active || annotating) return;
+    const keys = (e: KeyboardEvent) => {
+      if (
+        document.querySelector('dialog[open]') ||
+        (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
+      )
+        return;
+      if (e.key === 'Escape') activate('draw');
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        remove();
+      } else if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+        else undo();
       }
     };
-
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, [shapes, previewStroke, theme, showGrid, showAxes, activeColor, dashed]);
-
-  function getLocalPt(e: React.PointerEvent<HTMLCanvasElement>): Pt2D {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  });
+  function pen() {
+    return { id: crypto.randomUUID(), color, dashed };
   }
-
-  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const pt = getLocalPt(e);
-    drawingPointsRef.current = [pt];
-    setPreviewStroke([pt]);
+  function add(shape: Shape) {
+    commit([...shapes, shape]);
   }
-
-  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!drawingPointsRef.current) return;
-    const pt = getLocalPt(e);
-    const prev = drawingPointsRef.current[drawingPointsRef.current.length - 1];
-    if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 3) return;
-    drawingPointsRef.current.push(pt);
-    setPreviewStroke([...drawingPointsRef.current]);
+  function place(p: Point) {
+    const old = nearest(p, points, 0.001);
+    if (old) {
+      say('Điểm ' + old.name + ' đã có tại đây.');
+      pick([]);
+      return;
+    }
+    add({ ...pen(), kind: 'point', p });
   }
-
-  function handlePointerUp() {
-    if (!drawingPointsRef.current) return;
-    const raw = drawingPointsRef.current;
-    drawingPointsRef.current = null;
-    setPreviewStroke(null);
-
-    if (raw.length < 3) return;
-    setRedo([]);
-    const existing = collectExistingVertices(shapes);
-    const shape = recognizeAndBeautifyStroke(raw, {
-      id: `sk-${Date.now()}`,
-      color: activeColor,
-      dashed,
-      existingVertices: existing,
-      autoBeautify,
+  function divide(edge: Part, k: number) {
+    if (!edge.ends) return;
+    const pos = interpolate(...edge.ends, k);
+    const old = nearest(pos, points, 0.001);
+    if (old) {
+      say('Điểm ' + old.name + ' đã có tại đây.');
+      pick([]);
+      return;
+    }
+    commit(editPart(shapes, edge, { marks: [...(edge.shape.sides?.[edge.index]?.marks ?? []), k] }));
+  }
+  function connect(a: Point, b: Point) {
+    if (dist(a, b) < 0.01) {
+      say('Chọn hai điểm khác nhau.');
+      pick([]);
+      return;
+    }
+    const same = parts.find(
+      (p) =>
+        p.ends &&
+        ((dist(p.ends[0], a) < 0.01 && dist(p.ends[1], b) < 0.01) ||
+          (dist(p.ends[1], a) < 0.01 && dist(p.ends[0], b) < 0.01))
+    );
+    if (same) {
+      setMode('select');
+      select(same.key);
+      pick([]);
+      return;
+    }
+    add({ ...pen(), kind: 'line', a, b });
+  }
+  function tap(p: Point) {
+    const vertex = nearest(p, points, 15);
+    const edge = hitPart(
+      p,
+      parts.filter((it) => it.ends)
+    );
+    const q = snap(p, magnet, points);
+    say('');
+    if (mode === 'point') return place(q);
+    if (mode === 'line') {
+      if (!first) return pick([q]);
+      return connect(first, q);
+    }
+    if (mode === 'midpoint' || mode === 'ratio') {
+      const k = mode === 'midpoint' ? 0.5 : ratio;
+      if (!first && !vertex && edge) return divide(edge, k);
+      if (!first) return pick([q]);
+      if (dist(first, q) < 0.01) {
+        say('Chọn hai điểm khác nhau.');
+        return;
+      }
+      const same = parts.find(
+        (it) => it.ends && it.ends.every((v) => dist(v, first) < 0.01 || dist(v, q) < 0.01)
+      );
+      if (same?.ends) return divide(same, dist(first, same.ends[0]) < 0.01 ? k : 1 - k);
+      return place(interpolate(first, q, k));
+    }
+    if (mode === 'perp') {
+      if (!first) return pick([q]);
+      if (picked.length === 1 && (vertex || !edge)) return pick([first, q]);
+      const ends = picked.length > 1 ? [picked[1], q] : edge?.ends;
+      if (!ends) return;
+      const foot = projection(picked[0], ends[0], ends[1]);
+      if (!foot || dist(foot, picked[0]) < 0.01) {
+        pick([]);
+        say('Chọn một điểm ngoài đường và hai đầu mút khác nhau.');
+        return;
+      }
+      connect(picked[0], foot);
+    }
+  }
+  function stamp(kind: 'triangle' | 'square' | 'circle') {
+    activate('draw');
+    const el = canvasRef.current!;
+    const x = roundGrid(el.clientWidth / 2),
+      y = roundGrid(el.clientHeight / 2);
+    const r =
+      STEP *
+      Math.max(1, Math.min(3, Math.floor((Math.min(el.clientWidth, el.clientHeight) - 64) / (2 * STEP))));
+    if (kind === 'circle') return add({ ...pen(), kind: 'circle', cx: x, cy: y, r });
+    const square = kind === 'square';
+    const a = { x: x - r, y: y - r },
+      b = { x: x + r, y: y - r },
+      c = { x: x + r, y: y + r },
+      d = { x: x - r, y: y + r };
+    add({
+      ...pen(),
+      kind: 'polygon',
+      shapeName: square ? 'Hình vuông' : 'Tam giác vuông',
+      points: square ? [a, b, c, d] : [a, d, c],
+      rightAngleIndex: square ? 0 : 1,
     });
-    setShapes((prev) => [...prev, shape]);
-
-    if (!autoBeautify || shape.kind === 'freehand') {
-      setLastRecognizedMsg('Đã giữ nét vẽ tay tự do.');
-    } else if (shape.kind === 'line') {
-      setLastRecognizedMsg('Đã tự nắn chuẩn: Đoạn thẳng (tự căn ngang/dọc & bắt dính đỉnh).');
-    } else if (shape.kind === 'circle') {
-      setLastRecognizedMsg('Đã tự nắn chuẩn: Đường tròn tâm O.');
-    } else if (shape.kind === 'polygon') {
-      setLastRecognizedMsg(`Đã tự nắn chuẩn: ${shape.shapeName}.`);
-    }
+  }
+  function rotate(angle: number) {
+    if (!shapes.length) return;
+    const center = centerOf(part ? [part.shape] : shapes);
+    commit(
+      shapes.map((s) => (!part || part.shape.id === s.id ? transform(s, center, angle) : s)),
+      '',
+      true
+    );
+  }
+  function recenter() {
+    if (!shapes.length) return;
+    const center = centerOf(shapes),
+      canvas = canvasRef.current!;
+    const x = roundGrid(canvas.clientWidth / 2 - center.x),
+      y = roundGrid(canvas.clientHeight / 2 - center.y);
+    commit(shapes.map((s) => transform(s, center, 0, x, y)));
   }
 
-  // Chèn nhanh 1-click hình chuẩn
-  function insertQuickStamp(kind: 'triangle' | 'square' | 'circle') {
-    const w = containerRef.current?.clientWidth ?? 600;
-    const h = containerRef.current?.clientHeight ?? 460;
-    const cx = w / 2;
-    const cy = h / 2;
-    setRedo([]);
-    const id = `stamp-${Date.now()}`;
-
-    if (kind === 'circle') {
-      setShapes((prev) => [...prev, { id, kind: 'circle', cx, cy, r: 95, color: activeColor, dashed }]);
-      setLastRecognizedMsg('Đã chèn nhanh: Đường tròn tâm O.');
-    } else if (kind === 'triangle') {
-      setShapes((prev) => [
-        ...prev,
-        {
-          id,
-          kind: 'polygon',
-          points: [
-            { x: cx - 95, y: cy - 85 },
-            { x: cx - 95, y: cy + 85 },
-            { x: cx + 110, y: cy + 85 },
-          ],
-          shapeName: 'Tam giác vuông',
-          rightAngleIndex: 1,
-          color: activeColor,
-          dashed,
-          vertexLabels: ['A', 'B', 'C'],
-        },
-      ]);
-      setLastRecognizedMsg('Đã chèn nhanh: Tam giác vuông ABC.');
+  function local(e: PointerEvent<HTMLCanvasElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  }
+  function down(e: PointerEvent<HTMLCanvasElement>) {
+    if (e.button !== 0 || !e.isPrimary || gesture.current) return;
+    const start = local(e),
+      hit = hitPart(start, parts);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const shapeId = mode === 'rotate' ? part?.shape.id : hit?.shape.id;
+    if (mode === 'select') select(hit?.key);
+    const center = centerOf(shapeId ? shapes.filter((s) => s.id === shapeId) : shapes);
+    gesture.current = { id: e.pointerId, start, center, part: hit, shapeId, path: [start], moved: false };
+    say('');
+  }
+  function moving(g: Gesture, p: Point) {
+    const dx = p.x - g.start.x,
+      dy = p.y - g.start.y;
+    const { center, shapeId } = g;
+    let angle = 0,
+      x = 0,
+      y = 0;
+    if (mode === 'rotate') {
+      angle =
+        Math.atan2(p.y - center.y, p.x - center.x) - Math.atan2(g.start.y - center.y, g.start.x - center.x);
+      const step = Math.PI / 12;
+      if (Math.abs(angle - Math.round(angle / step) * step) < 0.045)
+        angle = Math.round(angle / step) * step;
     } else {
-      setShapes((prev) => [
-        ...prev,
-        {
-          id,
-          kind: 'polygon',
-          points: [
-            { x: cx - 90, y: cy - 90 },
-            { x: cx + 90, y: cy - 90 },
-            { x: cx + 90, y: cy + 90 },
-            { x: cx - 90, y: cy + 90 },
-          ],
-          shapeName: 'Hình vuông',
-          rightAngleIndex: 0,
-          color: activeColor,
-          dashed,
-          vertexLabels: ['A', 'B', 'C', 'D'],
-        },
-      ]);
-      setLastRecognizedMsg('Đã chèn nhanh: Hình vuông ABCD.');
+      x = magnet ? roundGrid(dx) : dx;
+      y = magnet ? roundGrid(dy) : dy;
+    }
+    return shapes.map((s) => (shapeId && shapeId !== s.id ? s : transform(s, center, angle, x, y)));
+  }
+  function move(e: PointerEvent<HTMLCanvasElement>) {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const p = local(e);
+    if (!g.moved && dist(p, g.start) < 5) return;
+    g.moved = true;
+    if (mode === 'select' || mode === 'rotate') {
+      if (shapes.length && (mode === 'rotate' || g.part)) show(moving(g, p));
+      return;
+    }
+    if (mode === 'draw') {
+      if (dist(g.path.at(-1)!, p) >= 2) g.path.push(p);
+      trace([...g.path]);
+      if (smart) setTarget(snap(p, magnet, points));
+    }
+    if (mode === 'line') {
+      const end = snap(p, magnet, points);
+      trace([first ?? snap(g.start, magnet, points), end]);
+      setTarget(end);
     }
   }
-
-  const palette = COLORS.filter((c) => (theme === 'chalkboard' ? !c.lightOnly : !c.darkOnly));
+  function up(e: PointerEvent<HTMLCanvasElement>) {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const p = local(e);
+    const moved = g.moved || dist(g.start, p) >= 5;
+    clean();
+    if (mode === 'select' || mode === 'rotate') {
+      if (moved && shapes.length && (mode === 'rotate' || g.part)) commit(moving(g, p), '', true);
+      return;
+    }
+    if (mode === 'line' && moved)
+      return connect(first ?? snap(g.start, magnet, points), snap(p, magnet, points));
+    if (mode !== 'draw') return tap(p);
+    if (!moved) {
+      if (g.part) {
+        setMode('select');
+        select(g.part.key);
+      }
+      return;
+    }
+    const raw = [...g.path, p];
+    if (raw.length === 2) raw.splice(1, 0, interpolate(g.start, p, 0.5));
+    const result = recognizeAndBeautifyStroke(raw, { ...pen(), autoBeautify: smart });
+    const final = smart ? align(result, magnet, points) : result;
+    if (!final) {
+      say('Nét quá ngắn để căn ô. Kéo dài hơn hoặc tắt Căn ô.');
+      return;
+    }
+    if (final.kind === 'line') connect(final.a, final.b);
+    else add(final);
+  }
+  function exportCanvas() {
+    const el = canvasRef.current!;
+    renderSketch(el, {
+      ...renderOptions,
+      selected: undefined,
+      first: undefined,
+      target: undefined,
+      stroke: [],
+    });
+    download(el.toDataURL(), 'bang.png');
+    renderSketch(el, renderOptions);
+  }
 
   return (
-    <section className="sketch-studio flex h-full flex-col bg-[var(--bg-canvas)] overflow-hidden">
-      {/* Thanh công cụ vẽ tay thông minh */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setAutoBeautify((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-              autoBeautify
-                ? 'bg-[var(--accent)] text-slate-950 shadow-sm'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            }`}
-          >
-            {autoBeautify ? <Sparkles className="h-3.5 w-3.5" /> : <PenTool className="h-3.5 w-3.5" />}
-            {autoBeautify ? 'Tự chỉnh nét' : 'Nét vẽ tay tự do'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDashed((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-              dashed
-                ? 'border border-amber-400 bg-amber-400/20 text-amber-300'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Minus className="h-3.5 w-3.5" />
-            {dashed ? 'Nét đứt (- - -)' : 'Nét liền (───)'}
-          </button>
-
-          <div className="h-4 w-px bg-[var(--border-strong)] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={() => insertQuickStamp('triangle')}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title="Chèn nhanh tam giác vuông"
-          >
-            <Triangle className="h-3.5 w-3.5" />
+    <section aria-label="Công cụ bảng vẽ" className="sketch-board">
+      <div className="sketch-tools">
+        <div>
+          <button title="Chèn nhanh tam giác vuông" onClick={() => stamp('triangle')}>
+            <Triangle />
             Tam giác
           </button>
-          <button
-            type="button"
-            onClick={() => insertQuickStamp('square')}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title="Chèn nhanh hình vuông"
-          >
-            <Square className="h-3.5 w-3.5" />
+          <button title="Chèn nhanh hình vuông" onClick={() => stamp('square')}>
+            <Square />
             Vuông
           </button>
-          <button
-            type="button"
-            onClick={() => insertQuickStamp('circle')}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
-            title="Chèn nhanh đường tròn"
-          >
-            <Circle className="h-3.5 w-3.5" />
+          <button title="Chèn nhanh đường tròn" onClick={() => stamp('circle')}>
+            <Circle />
             Tròn
           </button>
+        </div>
+        <div>
           <button
-            type="button"
-            onClick={() => setShowAxes((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs cursor-pointer ${
-              showAxes
-                ? 'bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] font-semibold'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-            }`}
+            title="Nắn hình khi vẽ tay"
+            aria-pressed={smart}
+            onClick={() => {
+              setSmart(!smart);
+              activate('draw');
+            }}
           >
-            Trục Oxy
+            <Sparkles />
+            Tự chỉnh nét
           </button>
           <button
-            type="button"
-            onClick={() => setShowGrid((v) => !v)}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            title="Bật/tắt lưới ô ly"
+            title="Căn vào giao điểm lưới"
+            aria-pressed={magnet}
+            onClick={() => {
+              setMagnet(!magnet);
+              if (!magnet) {
+                setGrid(true);
+                setSmart(true);
+              }
+            }}
           >
-            <Grid className="h-3.5 w-3.5" />
+            <Magnet />
+            Căn ô
+          </button>
+          <button title="Bật/tắt lưới ô ly" aria-pressed={grid} onClick={() => setGrid(!grid)}>
+            <Grid2X2 />
+          </button>
+          <button title="Trục Oxy" aria-pressed={axes} onClick={() => setAxes(!axes)}>
+            <Axis3D />
+          </button>
+          <button title="Hiện tên điểm" aria-pressed={labels} onClick={() => setLabels(!labels)}>
+            <Tags />
+          </button>
+          <button title="Nét đứt" aria-pressed={dashed} onClick={() => setDashed(!dashed)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12h20" stroke="currentColor" strokeWidth="2.5" strokeDasharray="5 3" />
+            </svg>
           </button>
         </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-1">
-            {palette.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                title={c.label}
-                onClick={() => setActiveColor(c.hex)}
-                className={`h-4 w-4 rounded-full cursor-pointer ${
-                  activeColor === c.hex ? 'ring-2 ring-[var(--accent)] scale-110' : 'opacity-80'
-                }`}
-                style={{ backgroundColor: c.hex }}
-              />
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setRedo([...redo, shapes[shapes.length - 1]]);
-              setShapes(shapes.slice(0, -1));
-            }}
-            disabled={shapes.length === 0}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
-            title="Hoàn tác nét vừa vẽ"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
+        <div>
+          <button title="Hoàn tác nét vừa vẽ" disabled={!past.length} onClick={undo}>
+            <Undo2 />
+          </button>
+          <button title="Làm lại nét vẽ" disabled={!future.length} onClick={redo}>
+            <Redo2 />
+          </button>
+          <button title="Đưa hình về giữa bảng" disabled={!shapes.length} onClick={recenter}>
+            <Focus />
+          </button>
+          <button title="Tải bảng vẽ PNG" onClick={exportCanvas}>
+            <Download />
           </button>
           <button
-            title="Làm lại nét vẽ"
-            disabled={!redo.length}
-            onClick={() => {
-              setShapes([...shapes, redo[redo.length - 1]]);
-              setRedo(redo.slice(0, -1));
-            }}
-          >
-            <Redo2 size={16} />
-          </button>
-          <button
-            title="Tải bảng vẽ PNG"
-            onClick={() => download(canvasRef.current!.toDataURL(), 'bang.png')}
-          >
-            <Download size={16} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setRedo([...redo, ...shapes.slice().reverse()]);
-              setShapes([]);
-              setLastRecognizedMsg('Đã xóa sạch bảng vẽ.');
-            }}
-            disabled={shapes.length === 0}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:border-rose-400 hover:text-rose-400 disabled:opacity-40 cursor-pointer"
             title="Xóa hết hình"
+            disabled={!shapes.length}
+            onClick={() => {
+              clean();
+              commit([], 'Đã xóa bảng. Bấm Hoàn tác để khôi phục.');
+            }}
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 />
           </button>
         </div>
       </div>
-
-      {/* Canvas vẽ tay + trạng thái nhận diện */}
-      <div ref={containerRef} className="relative flex-1 min-h-0">
+      <div className={'sketch-paper mode-' + mode + (below ? ' actions-below' : '')}>
         <canvas
           ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
           aria-label="Bảng vẽ tự do"
-          className="h-full w-full touch-none cursor-crosshair"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={clean}
+          onLostPointerCapture={() => {
+            if (gesture.current) clean();
+          }}
         />
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 px-3 py-1.5 text-xs text-[var(--text-secondary)] backdrop-blur-sm">
-          {saved ? lastRecognizedMsg : 'Không lưu được trên máy. Hãy tải bảng vẽ PNG.'}
-        </div>
+        {part && mode === 'select' && !annotating && (
+          <SegmentActions
+            label={part.name}
+            color={part.color}
+            dashed={part.dashed}
+            divide={part.ends ? (k) => divide(part, k) : undefined}
+            remove={remove}
+            close={clearSelection}
+            update={(style) => commit(editPart(shapes, part, style), '', true)}
+          >
+            <button title="Xoay hình đang chọn" onClick={() => activate('rotate')}>
+              <RotateCw />
+            </button>
+          </SegmentActions>
+        )}
+        {mode === 'rotate' && (
+          <div className="floatbar sketch-rotation">
+            <strong>{part ? 'Hình chứa ' + part.name : 'Cả bảng'}</strong>
+            <button onClick={() => rotate(-Math.PI / 2)}>−90°</button>
+            <button onClick={() => rotate(Math.PI / 2)}>+90°</button>
+            {part && <button onClick={clearSelection}>Cả bảng</button>}
+            <button onClick={() => activate('draw')}>Xong</button>
+          </div>
+        )}
+        {mode === 'ratio' && (
+          <div className="floatbar sketch-rotation">
+            <span>AM / AB</span>
+            <RatioPicker value={ratio} onChange={setRatio} />
+          </div>
+        )}
+      </div>
+      <div className="sketch-status">
+        <span role="status">
+          {!saved
+            ? 'Chưa lưu được. Hãy tải bảng vẽ PNG.'
+            : annotating
+              ? 'Đang chú thích. Nhấn Esc để trở lại bảng vẽ.'
+              : message ||
+                (picked.length
+                  ? mode === 'perp' && picked.length === 1
+                    ? 'Chọn đoạn hoặc hai điểm trên đường thẳng'
+                    : 'Chọn điểm tiếp theo'
+                  : mode === 'draw' && !shapes.length
+                    ? 'Vẽ tay hoặc chèn hình ở thanh trên'
+                    : description)}
+        </span>
+        <select
+          aria-label="Chọn nét trên bảng"
+          value={selected ?? ''}
+          disabled={!parts.length}
+          onChange={(e) => {
+            activate('select');
+            select(e.target.value || undefined);
+          }}
+        >
+          <option value="">Chọn nét</option>
+          {parts.map((p, i) => (
+            <option key={p.key} value={p.key}>
+              {i + 1}. {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="construct" role="group" aria-label="Dựng hình phẳng">
+        {modes.map(([id, label, Icon, hint]) => (
+          <button
+            key={id}
+            title={hint}
+            aria-pressed={!annotating && mode === id}
+            onClick={() => activate(id)}
+          >
+            <Icon />
+            {label}
+          </button>
+        ))}
       </div>
     </section>
   );
-};
+}

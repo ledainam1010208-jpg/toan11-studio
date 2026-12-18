@@ -1,3 +1,5 @@
+import { buildScene, planeThrough, planeHit, segmentHit } from './intersections';
+import { vecLen, vecSub } from './visibility';
 import { SOLID_PRESETS } from './solids';
 import type { ConstructionItem, SolidPresetId } from './types';
 
@@ -10,6 +12,7 @@ export interface ParsedProblemResult {
 function normalizeVietnamese(raw: string): string {
   return raw
     .normalize('NFC')
+    .replace(/∠\(\s*([A-Z']{2,4})\s*,\s*(\([A-Z']+\))\s*\)/g, 'góc giữa $1 và $2')
     .replace(/\u22A5|_|⊥/g, ' vuông góc ')
     .replace(/∥|\/\//g, ' song song ')
     .replace(/['’`′]/g, "'");
@@ -34,8 +37,13 @@ function parseFraction(numStr: string, denStr?: string): number {
  */
 export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   const text = normalizeVietnamese(rawText)
-    .replace(/\b([A-Z]'?)([A-Z])\s*vuông\s*góc\s*(?:với\s*)?\(([A-Z']{3,8})\)/g,
-      (original, from, foot, plane) => plane.includes(foot) || foot === 'O' ? original : 'hình chiếu của ' + from + ' lên (' + plane + ') là ' + foot)
+    .replace(
+      /\b([A-Z]'?)([A-Z])\s*vuông\s*góc\s*(?:với\s*)?\(([A-Z']{3,8})\)/g,
+      (original, from, foot, plane) =>
+        plane.includes(foot) || foot === 'O'
+          ? original
+          : 'hình chiếu của ' + from + ' lên (' + plane + ') là ' + foot
+    )
     .replace(/\b([A-Z])\s+(?:và|va)\s+([A-Z])\s+(?=lần lượt|lan luot)/g, '$1, $2 ');
   const lower = text.toLowerCase();
   const summary: string[] = [];
@@ -52,7 +60,9 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   } else if (/tứ\s*diện|tu\s*dien|s\.abc\b(?!d)/.test(lower)) {
     solidId = 'tetrahedron_sa_perp';
     summary.push('Khối: Chóp tam giác S.ABC (SA ⊥ đáy)');
-  } else if (/chóp\s*(tứ\s*giác\s*)?đều|chop\s*(tu\s*giac\s*)?deu|so\s*(vuông\s*góc|vuong\s*goc)/.test(lower)) {
+  } else if (
+    /chóp\s*(tứ\s*giác\s*)?đều|chop\s*(tu\s*giac\s*)?deu|so\s*(vuông\s*góc|vuong\s*goc)/.test(lower)
+  ) {
     solidId = 'pyramid_regular_square';
     summary.push('Khối: Chóp đều S.ABCD (SO ⊥ đáy)');
   } else if (
@@ -80,10 +90,13 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
 
   const palette = ['#ea721d', '#027ecd', '#07987c', '#fb7185'];
 
+  const aliases = new Map<string, string>();
   function splitTwoPoints(segToken: string): [string, string] | null {
     // Tách chuỗi 2 tên đỉnh (hỗ trợ A', B', C', D')
     const tokens = segToken.match(/[A-Z]'?/g);
     if (!tokens || tokens.length !== 2) return null;
+    tokens[0] = aliases.get(tokens[0]) ?? tokens[0];
+    tokens[1] = aliases.get(tokens[1]) ?? tokens[1];
     if (!knownPoints.has(tokens[0]) || !knownPoints.has(tokens[1])) return null;
     if (tokens[0] === tokens[1]) return null;
     return [tokens[0], tokens[1]];
@@ -109,8 +122,16 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   function addSegment(a: string, b: string, color: string, dashed = false, desc?: string) {
     if (!knownPoints.has(a) || !knownPoints.has(b) || a === b) return;
     const key = a < b ? `${a}_${b}` : `${b}_${a}`;
-    if (addedEdgeKeys.has(key) || constructions.some(item =>
-      (item.kind === 'perpendicular_line' || item.kind === 'perpendicular_plane') && item.from === a && item.label === b)) return;
+    if (
+      addedEdgeKeys.has(key) ||
+      constructions.some(
+        (item) =>
+          (item.kind === 'perpendicular_line' || item.kind === 'perpendicular_plane') &&
+          item.from === a &&
+          item.label === b
+      )
+    )
+      return;
     addedEdgeKeys.add(key);
     constructions.push({
       id: `auto-${seq++}`,
@@ -129,7 +150,10 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
     /\b([A-Z](?:\s*,\s*[A-Z])+)(?:\s*(?:và|va)\s*([A-Z]))?\s+(?:lần\s*lượt\s+|lan\s*luot\s+)?(?:là\s+|la\s+)?(?:trung\s*điểm|trung\s*diem)\s*(?:của\s*|cua\s*)?(?:các\s*cạnh\s*|cac\s*canh\s*|đoạn\s*|doan\s*)?([A-Z]'?[A-Z]'?(?:\s*(?:,|và|va)\s*[A-Z]'?[A-Z]'?)+)/g;
   let m: RegExpExecArray | null;
   while ((m = groupMidRegex.exec(text)) !== null) {
-    const labels = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+    const labels = m[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (m[2]) labels.push(m[2].trim());
     const segs = m[3]
       .split(/\s*(?:,|và|va)\s*/i)
@@ -164,7 +188,8 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   }
 
   // 4. Điểm chia tỉ lệ: "SM = 1/3 SA" hoặc "AM = 2/3 AC"
-  const ratioRegex = /\b([A-Z]'?)([A-Z])\s*=\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*([A-Z]'?[A-Z]'?)(?![A-Z'])/g;
+  const ratioRegex =
+    /\b([A-Z]'?)([A-Z])\s*=\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*([A-Z]'?[A-Z]'?)(?![A-Z'])/g;
   while ((m = ratioRegex.exec(text)) !== null) {
     const fromPt = m[1];
     const newPt = m[2];
@@ -172,11 +197,76 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
     const pair = splitTwoPoints(m[5]);
     if (pair && k > 0 && k < 1 && !knownPoints.has(newPt)) {
       if (pair[0] === fromPt) {
-        addRatioPoint(newPt, pair[0], pair[1], k, `${newPt} chia ${pair[0]}${pair[1]} tỉ lệ ${m[3]}${m[4] ? '/' + m[4] : ''}`);
+        addRatioPoint(
+          newPt,
+          pair[0],
+          pair[1],
+          k,
+          `${newPt} chia ${pair[0]}${pair[1]} tỉ lệ ${m[3]}${m[4] ? '/' + m[4] : ''}`
+        );
       } else if (pair[1] === fromPt) {
-        addRatioPoint(newPt, pair[1], pair[0], k, `${newPt} chia ${pair[1]}${pair[0]} tỉ lệ ${m[3]}${m[4] ? '/' + m[4] : ''}`);
+        addRatioPoint(
+          newPt,
+          pair[1],
+          pair[0],
+          k,
+          `${newPt} chia ${pair[1]}${pair[0]} tỉ lệ ${m[3]}${m[4] ? '/' + m[4] : ''}`
+        );
       }
     }
+  }
+
+  // Bind named crossings to the same source pairs as interactive drawing.
+  const namedHit =
+    /(?:\b([A-Z])\s*=\s*)?(?<![A-Z'])([A-Z]'?[A-Z]'?)\s*∩\s*(\([A-Z']{3,8}\)|[A-Z]'?[A-Z]'?)(?![A-Z'])/g;
+  while ((m = namedHit.exec(text)) !== null) {
+    const [, label, left, right] = m;
+    const a = splitTwoPoints(left);
+    if (!a) continue;
+    const { points } = buildScene(solid, constructions);
+    const start = points[a[0]],
+      end = points[a[1]];
+    if (!start || !end) continue;
+    let hit;
+    if (right.startsWith('(')) {
+      const ids = right.match(/[A-Z]'?/g);
+      if (!ids || ids.length < 3 || ids.some((id) => !points[id])) continue;
+      const plane = planeThrough(points[ids[0]], points[ids[1]], points[ids[2]]);
+      if (plane) hit = planeHit(start, end, plane);
+      if (
+        !constructions.some((it) => it.kind === 'plane_highlight' && it.vertexIds.join('') === ids.join(''))
+      )
+        constructions.push({
+          id: 'auto-' + seq++,
+          kind: 'plane_highlight',
+          vertexIds: ids,
+          color: palette[1],
+          step: 0,
+        });
+    } else {
+      const b = splitTwoPoints(right);
+      if (!b || !points[b[0]] || !points[b[1]]) continue;
+      hit = segmentHit(start, end, points[b[0]], points[b[1]]);
+      addSegment(...b, palette[1]);
+    }
+    addSegment(...a, palette[0]);
+    const scene = buildScene(solid, constructions);
+    if (!hit) {
+      summary.push(left + ' và ' + right + ' không có giao điểm duy nhất trên đoạn');
+      continue;
+    }
+    const pos = hit;
+    const existing = Object.keys(scene.points).find((id) => vecLen(vecSub(pos, scene.points[id])) < 1e-7);
+    if (!existing) continue;
+    const auto = scene.intersections.find((i) => i.label === existing);
+    let name = existing;
+    if (auto && !knownPoints.has(existing)) {
+      name = label && !scene.points[label] && !knownPoints.has(label) ? label : existing;
+      constructions.push({ ...auto, id: 'hit:' + name, label: name });
+    }
+    if (label && !knownPoints.has(label)) aliases.set(label, name);
+    knownPoints.add(name);
+    summary.push(name + ' = ' + left + ' ∩ ' + right);
   }
 
   // 5. Hạ đường vuông góc lên cạnh: "AH vuông góc SB" / "hình chiếu của A lên SB là H"
@@ -248,7 +338,8 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   }
 
   // 6. Nối các đoạn tường minh ("nối AM, MN")
-  const connectRegex = /(?:nối|noi|kẻ|ke|đoạn|doan)\s+([A-Z]'?[A-Z]'?(?:\s*(?:,|và|va)\s*[A-Z]'?[A-Z]'?)*)/gi;
+  const connectRegex =
+    /(?:nối|noi|kẻ|ke|đoạn|doan)\s+([A-Z]'?[A-Z]'?(?:\s*(?:,|và|va)\s*[A-Z]'?[A-Z]'?)*)/gi;
   while ((m = connectRegex.exec(text)) !== null) {
     const segTokens = m[1].split(/\s*(?:,|và|va)\s*/i).map((s) => s.trim());
     segTokens.forEach((tok, idx) => {
@@ -260,8 +351,7 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   }
 
   // 7. Thiết diện: "thiết diện ... (MNP)" hoặc "cắt bởi mặt phẳng (MNP)"
-  const sliceRegex =
-    /(?:thiết\s*diện|thiet\s*dien|cắt\s*bởi|cat\s*boi)[^.?!\n]{0,60}?\(([A-Z']{3,8})\)/gi;
+  const sliceRegex = /(?:thiết\s*diện|thiet\s*dien|cắt\s*bởi|cat\s*boi)[^.?!\n]{0,60}?\(([A-Z']{3,8})\)/gi;
   let hasCrossSection = false;
   while ((m = sliceRegex.exec(text)) !== null) {
     const pts = m[1].match(/[A-Z]'?/g);
@@ -283,10 +373,12 @@ export function parseGeometryProblem(rawText: string): ParsedProblemResult {
   // 8. Tô các mặt phẳng được nhắc đến trong ngoặc đơn (trừ mặt đáy ABCD nếu không cần)
   if (!hasCrossSection) {
     const planeRegex = /\(([A-Z']{3,8})\)/g;
-    const seenPlanes = new Set<string>();
+    const seenPlanes = new Set(
+      constructions.flatMap((it) => (it.kind === 'plane_highlight' ? [it.vertexIds.join('')] : []))
+    );
     while ((m = planeRegex.exec(text)) !== null) {
       const rawPlane = m[1];
-      if (rawPlane === 'ABCD' || rawPlane === 'ABC') continue;
+      if (!text.includes('∩') && (rawPlane === 'ABCD' || rawPlane === 'ABC')) continue;
       if (seenPlanes.has(rawPlane)) continue;
       const pts = rawPlane.match(/[A-Z]'?/g);
       if (pts && pts.length >= 3 && pts.every((p) => knownPoints.has(p))) {

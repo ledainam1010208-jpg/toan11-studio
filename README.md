@@ -10,7 +10,15 @@
 4. **Đồ thị** chấp nhận biến x và tham số m. Ví dụ `(x^2-4)/(x-2)`, `sin(x)/x`, `x^3-3x+m`. Dùng số gần đúng để quan sát trước khi chứng minh.
 5. Trong **Luyện tập**, chọn chủ đề, chọn đáp án và bấm **Kiểm tra**. Tiến độ lưu riêng cho từng chủ đề trên trình duyệt hiện tại.
 
-P bật bút, L bật laser, C xóa mực tạm, F trình chiếu, Esc thoát, Ctrl+Z/Y hoàn tác và làm lại phép dựng 3D. Mở nút dấu hỏi để xem lại.
+## Dựng và sửa hình
+
+- Trong **Hình học 3D**, chọn khối chóp đáy bình hành, xóa nét dựng mẫu rồi nối AC và BD. Điểm I xuất hiện ngay và dùng được để nối SI. Khi tô hai mặt (SAC) và (SBD), bảng hiện phần giao tuyến nằm trong khối. Hai đoạn chéo nhau trong không gian không tạo điểm dù hình chiếu cắt nhau.
+- Chạm trực tiếp vào đoạn hoặc tìm theo tên ở **Chọn đoạn**. Có thể đổi màu, đổi nét đứt, lấy trung điểm, chia theo tỉ lệ hoặc xóa. Cạnh của khối và đường phụ có sẵn dùng nút ẩn. Mở **Tùy chỉnh hiển thị** để hiện lại. Chọn đoạn AB rồi chọn 1/3 sẽ đặt điểm M với AM/AB = 1/3. Để đổi chiều, dùng **Chia tỉ lệ** rồi chọn B trước A.
+- **Bảng vẽ** mặc định căn nét thẳng và các hình nhận dạng được vào lưới. Nét tự do giữ đường đi của bút. Dùng **Nối đoạn** để chạm hai đầu hoặc kéo từ điểm đầu đến điểm cuối. Các giao điểm và điểm có sẵn được ưu tiên khi bắt điểm gần lưới.
+- Dùng **Chọn đoạn** để sửa riêng một cạnh và kéo để di chuyển hình chứa cạnh. **Xoay hình** cho phép xoay bằng tay hoặc theo bước 90°. Chọn **Cả bảng** nếu muốn tất cả hình và đoạn rời xoay cùng nhau. **Hạ ⊥ đường** nhận một điểm, sau đó một đoạn hoặc hai điểm trên đường thẳng.
+- Chọn **Bảng vẽ → Đề 3D → Công thức** để chèn ký hiệu tại con trỏ. Thử “Hình chóp S.ABCD. I = AC ∩ BD. Nối SI.” rồi bấm **Dựng hình từ đề**. Bảng vẽ phẳng vẫn được giữ khi chuyển sang hình 3D. Trong **Ghi chú**, các mẫu hình học được chèn dưới dạng LaTeX.
+
+P bật bút, L bật laser, C xóa mực tạm, F trình chiếu, Esc thoát, Ctrl+Z/Y hoàn tác và làm lại trên cả hai bảng. Delete xóa hoặc ẩn đoạn đang chọn. Mở nút dấu hỏi để xem lại.
 
 ## Phát triển và kiểm tra
 

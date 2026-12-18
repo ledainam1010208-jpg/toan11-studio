@@ -5,8 +5,8 @@ import { parseGeometryProblem } from './problemParser';
 
 export const tools: Record<ToolMode, [string, number, string]> = {
   orbit: ['Xoay hình', 0, 'Kéo để xoay hình'],
-  midpoint: ['Trung điểm', 2, 'Chọn hai đầu mút'],
-  ratio: ['Chia tỉ lệ', 2, 'Chọn A, B để đặt M với AM/AB = k'],
+  midpoint: ['Trung điểm', 2, 'Chạm đoạn hoặc hai đầu mút'],
+  ratio: ['Chia tỉ lệ', 2, 'Chạm đoạn AB hoặc chọn A rồi B, AM/AB = k'],
   segment: ['Nối đoạn', 2, 'Chọn hai điểm cần nối'],
   perp_line: ['Hạ ⊥ đường', 3, 'Chọn điểm rồi chọn hai điểm trên đường thẳng'],
   perp_plane: ['Hạ ⊥ mặt', 4, 'Chọn điểm rồi chọn ba điểm trên mặt phẳng'],

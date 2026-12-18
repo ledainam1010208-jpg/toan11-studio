@@ -114,7 +114,9 @@ export function resolveAllPoints(
 
   for (const item of constructions) {
     if (item.step > maxStep) continue;
-    if (item.kind === 'point_ratio') {
+    if (item.kind === 'intersection') {
+      pts[item.label] = item.position;
+    } else if (item.kind === 'point_ratio') {
       const a = pts[item.from];
       const b = pts[item.to];
       if (a && b) {

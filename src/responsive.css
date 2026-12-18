@@ -58,25 +58,16 @@
 .surface .text-emerald-400 {
   color: var(--chalk-mint);
 }
-:is(.graph-studio, .trig-studio, .sketch-studio) button {
+:is(.graph-studio, .trig-studio) button {
   min-height: 33px;
   border-radius: 8px;
 }
-:is(.graph-studio, .trig-studio, .sketch-studio) button:hover {
+:is(.graph-studio, .trig-studio) button:hover {
   outline: 1px solid var(--accent);
 }
-:is(.graph-studio, .sketch-studio) > div:not(.relative) {
+.graph-studio > div:not(.relative) {
   padding: 12px 16px;
   gap: 10px;
-}
-.sketch-studio button.rounded-full {
-  min-height: 19px;
-  width: 19px;
-  margin: 3px;
-  border-radius: 50%;
-}
-.sketch-studio .relative > div {
-  max-width: calc(100% - 24px);
 }
 .trig-studio,
 .graph-studio {
@@ -578,7 +569,7 @@
   .graph-studio input[type='range'] {
     max-width: 118px;
   }
-  :is(.graph-studio, .sketch-studio) > div:not(.relative) {
+  .graph-studio > div:not(.relative) {
     padding: 9px;
   }
   .geo-toolbar > button {

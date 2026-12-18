@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   Mouse,
+  MousePointer2,
   Pencil,
   Redo2,
   RotateCcw,
@@ -17,7 +18,9 @@ import { Diagram } from './Diagram';
 import { SOLID_PRESETS } from '../geometry/solids';
 import { construct, tools, validSelection } from '../geometry/construction';
 import type { CameraPreset, ConstructionItem, SolidPresetId, ToolMode } from '../geometry/types';
-import { resolveAllPoints } from '../geometry/visibility';
+import { vecLen, vecLerp, vecSub } from '../geometry/visibility';
+import { buildScene, editSegment, type Segment3D } from '../geometry/intersections';
+import { RatioPicker, SegmentActions } from './SegmentActions';
 import { download } from '../storage';
 import { lessons } from '../lessons';
 
@@ -58,8 +61,8 @@ interface Props {
 
 export function GeometryViewport3D({
   solidId,
-  items,
-  change,
+  items: raw,
+  change: save,
   load,
   undo,
   redo,
@@ -72,7 +75,51 @@ export function GeometryViewport3D({
   panelButton,
 }: Props) {
   const solid = SOLID_PRESETS[solidId];
-  const points = useMemo(() => resolveAllPoints(solid, items, Infinity), [solid, items]);
+  const { points, items, segments, intersections } = useMemo(() => buildScene(solid, raw), [solid, raw]);
+  const [segmentId, choose] = useState<string>();
+  const chosenSegment = segments.find((seg) => !seg.hidden && seg.id === segmentId);
+  function change(next: ConstructionItem[]) {
+    save(buildScene(solid, next).items);
+  }
+  function updateSegment(edit: Parameters<typeof editSegment>[2]) {
+    if (!chosenSegment) return;
+    const updated = editSegment(items, chosenSegment, edit);
+    if (edit === 'delete') {
+      const result = buildScene(solid, updated);
+      const dropped = updated.filter(
+        (it) =>
+          it.kind !== 'intersection' &&
+          it.kind !== 'edge_style' &&
+          !result.items.some((v) => v.id === it.id)
+      );
+      if (
+        dropped.length &&
+        !confirm('Thao tác này cũng xóa ' + dropped.length + ' nét dựng phụ thuộc. Tiếp tục?')
+      )
+        return;
+      choose(undefined);
+    }
+    change(updated);
+  }
+  function divide(segment: Segment3D, k: number) {
+    const ids = [segment.from, segment.to];
+    const pos = vecLerp(points[ids[0]], points[ids[1]], k);
+    const existing = Object.keys(points).find((id) => vecLen(vecSub(points[id], pos)) < 1e-7);
+    if (existing) {
+      warn('Điểm này đã có trên hình (' + existing + ').');
+      return;
+    }
+    change([...items, construct('ratio', ids, points, color, k)]);
+    choose(undefined);
+    select([]);
+  }
+  function chooseSegment(seg?: Segment3D) {
+    if (seg && (mode === 'midpoint' || mode === 'ratio'))
+      return divide(seg, mode === 'midpoint' ? 0.5 : ratio);
+    if (mode === 'segment' && seg) setMode('orbit');
+    choose(seg?.id);
+    warn('');
+  }
   const [pose, setPose] = useState<{ preset: CameraPreset }>({ preset: 'textbook' });
   const [mode, setMode] = useState<ToolMode>('orbit');
   const [selection, select] = useState<string[]>([]);
@@ -86,6 +133,7 @@ export function GeometryViewport3D({
   const section = [...items].reverse().find((it) => it.kind === 'cross_section');
   function tool(next: ToolMode) {
     deactivate();
+    choose(undefined);
     setMode(next);
     select([]);
     warn('');
@@ -96,12 +144,23 @@ export function GeometryViewport3D({
     warn('');
   }, [items, solidId]);
   useEffect(() => {
+    choose(undefined);
     setMode('orbit');
     setPose({ preset: 'textbook' });
   }, [solidId]);
   useEffect(() => {
     const cancel = (ev: KeyboardEvent) => {
+      if (
+        !palette ||
+        document.querySelector('dialog[open]') ||
+        (ev.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
+      )
+        return;
       if (ev.key === 'Escape') tool('orbit');
+      if (!annotating && chosenSegment && (ev.key === 'Delete' || ev.key === 'Backspace')) {
+        ev.preventDefault();
+        updateSegment('delete');
+      }
     };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
@@ -115,6 +174,23 @@ export function GeometryViewport3D({
       return;
     }
     if (chosen.length < count) return select(chosen);
+    if (mode === 'segment') {
+      const existing = segments.find((s) => !s.hidden && chosen.includes(s.from) && chosen.includes(s.to));
+      if (existing) {
+        tool('orbit');
+        choose(existing.id);
+        return;
+      }
+    }
+    if (mode === 'midpoint' || mode === 'ratio') {
+      const pos = vecLerp(points[chosen[0]], points[chosen[1]], mode === 'midpoint' ? 0.5 : ratio);
+      const existing = Object.keys(points).find((id) => vecLen(vecSub(points[id], pos)) < 1e-7);
+      if (existing) {
+        warn('Điểm này đã có trên hình (' + existing + ').');
+        select([]);
+        return;
+      }
+    }
     const item = construct(mode, chosen, points, color, ratio);
     change([...items, item]);
     select([]);
@@ -123,6 +199,7 @@ export function GeometryViewport3D({
     const graphic = document.querySelector<SVGElement>('.orbit svg');
     if (!graphic) return;
     const node = graphic.cloneNode(true) as SVGElement;
+    node.querySelectorAll('[data-segment]').forEach((n) => n.remove());
     node.setAttribute('width', String(graphic.clientWidth));
     node.setAttribute('height', String(graphic.clientHeight));
     node.setAttribute('style', 'background:' + (dark ? '#191b30' : 'white'));
@@ -157,6 +234,35 @@ export function GeometryViewport3D({
           <Trash2 />
         </button>
         <span className="grow" />
+        <label className="selectbox pick-edge" title="Chọn đoạn để chỉnh sửa">
+          <MousePointer2 />
+          <select
+            aria-label="Chọn đoạn"
+            value={chosenSegment?.id ?? ''}
+            onChange={(e) => {
+              tool('orbit');
+              choose(e.target.value || undefined);
+            }}
+          >
+            <option value="">Chọn đoạn</option>
+            {segments
+              .filter((s) => !s.hidden)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.from}
+                  {s.to} ·{' '}
+                  {s.kind === 'drawn'
+                    ? 'Nét dựng'
+                    : s.kind === 'edge'
+                      ? 'Cạnh khối'
+                      : s.kind === 'aux'
+                        ? 'Đường phụ'
+                        : 'Giao tuyến'}
+                </option>
+              ))}
+          </select>
+          <ChevronDown />
+        </label>
         <label className="selectbox camera">
           <Eye />
           <select
@@ -200,6 +306,17 @@ export function GeometryViewport3D({
                   onChange={(e) => setOpacity(+e.target.value)}
                 />
               </label>
+              {segments.some((s) => s.hidden) && (
+                <button
+                  onClick={() => {
+                    change(items.filter((it) => it.kind !== 'edge_style' || !it.hidden));
+                    setMenu(false);
+                  }}
+                >
+                  <Eye />
+                  Hiện lại các đoạn đã ẩn
+                </button>
+              )}
               <button
                 onClick={() => {
                   setPose({ preset: 'textbook' });
@@ -218,10 +335,37 @@ export function GeometryViewport3D({
       <div className={'scene ' + (grid ? 'dotted' : '')}>
         <Diagram
           {...{ solid, points, items, pose, opacity, labels, highlight, dark }}
+          segments={segments}
+          activeSegment={chosenSegment?.id}
+          chooseSegment={
+            !annotating && !selection.length && ['orbit', 'midpoint', 'ratio', 'segment'].includes(mode)
+              ? chooseSegment
+              : undefined
+          }
           selected={selection}
           pick={mode === 'orbit' || annotating ? undefined : pick}
         />
         {palette}
+        {chosenSegment && !annotating && (
+          <SegmentActions
+            label={chosenSegment.from + chosenSegment.to}
+            color={chosenSegment.color || '#5940ce'}
+            dashed={!!chosenSegment.dashed}
+            hideOnly={chosenSegment.kind !== 'drawn'}
+            divide={(k) => divide(chosenSegment, k)}
+            update={updateSegment}
+            remove={() => updateSegment('delete')}
+            close={() => {
+              choose(undefined);
+              warn('');
+            }}
+          />
+        )}
+        {intersections.length > 0 && !annotating && (
+          <div className="auto-points" role="status" title="Giao điểm tự động">
+            Giao điểm · {intersections.map((i) => i.label).join(', ')}
+          </div>
+        )}
         {section && (
           <div className="slice floatbar">
             <label>
@@ -254,27 +398,14 @@ export function GeometryViewport3D({
           ) : mode === 'orbit' ? (
             <>
               <Mouse />
-              <span>Kéo để xoay</span>
+              <span>{warning || 'Kéo để xoay'}</span>
               <b>·</b>
-              <span>Cuộn để thu phóng</span>
+              <span>Chạm đoạn để sửa</span>
             </>
           ) : (
             <>
               <strong>{title}</strong>
-              {mode === 'ratio' && (
-                <select aria-label="Tỉ lệ k" value={ratio} onChange={(e) => setRatio(+e.target.value)}>
-                  {[
-                    [1, 3],
-                    [1, 4],
-                    [2, 3],
-                    [3, 4],
-                  ].map(([a, b]) => (
-                    <option key={a / b} value={a / b}>
-                      k = {a}/{b}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {mode === 'ratio' && <RatioPicker value={ratio} onChange={setRatio} />}
               <span>
                 {warning || hint} ({selection.length}/{count})
               </span>

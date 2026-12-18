@@ -1,3 +1,4 @@
+import { GeometryFormulas } from './GeometryFormulas';
 import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -28,6 +29,7 @@ interface Props {
   open: (v: number[]) => void;
   close: () => void;
   geometry: boolean;
+  drawing: boolean;
   send: (expr: string) => void;
 }
 
@@ -42,6 +44,7 @@ export function LessonPanel({
   open,
   close,
   geometry,
+  drawing,
   send,
 }: Props) {
   const [note, setNote] = useState(false);
@@ -52,7 +55,18 @@ export function LessonPanel({
   const lesson = lessons[number];
   const custom = text.trim() !== lesson.problem;
   const all = opened.length === lesson.steps.length;
-  const notes = note || !geometry;
+  const [problemOnBoard, showProblem] = useState(false);
+  const notes = drawing ? !problemOnBoard : note || !geometry;
+  function insertSymbol(symbol: string) {
+    const field = input.current!;
+    const a = field.selectionStart,
+      b = field.selectionEnd;
+    change(text.slice(0, a) + symbol + text.slice(b));
+    requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(a + symbol.length, a + symbol.length);
+    });
+  }
   useEffect(() => {
     pad.current?.scrollTo(0, 0);
   }, [geometry, number, notes]);
@@ -67,14 +81,14 @@ export function LessonPanel({
   return (
     <aside className="sheet" aria-label="Nội dung buổi học">
       <div className="sheet-tabs">
-        {geometry && (
-          <button aria-pressed={!notes} onClick={() => setNote(false)}>
+        {(geometry || drawing) && (
+          <button aria-pressed={!notes} onClick={() => (drawing ? showProblem(true) : setNote(false))}>
             <BookOpen />
-            Bài giảng
+            {drawing ? 'Đề 3D' : 'Bài giảng'}
           </button>
         )}
-        {geometry ? (
-          <button aria-pressed={notes} onClick={() => setNote(true)}>
+        {geometry || drawing ? (
+          <button aria-pressed={notes} onClick={() => (drawing ? showProblem(false) : setNote(true))}>
             <NotebookPen />
             Ghi chú
           </button>
@@ -142,6 +156,7 @@ export function LessonPanel({
                   </button>
                 )}
               </div>
+              <GeometryFormulas insert={insertSymbol} />
               <button className="primary build" disabled={!text.trim()} onClick={build}>
                 <Sparkles />
                 Dựng hình từ đề

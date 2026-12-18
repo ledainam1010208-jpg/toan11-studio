@@ -11,11 +11,11 @@ Trên 11 hạng mục có ở cả hai phiên bản, điểm giao diện tăng t
 | Hạng mục | Giao diện cũ | Tính năng cũ | Giao diện mới | Tính năng mới | Quan sát |
 |---|---:|---:|---:|---:|---|
 | Điều hướng và bố cục | 6 | 7 | 9 | 9 | Nhãn cũ dài, co thành ba hàng. Thanh điều hướng mới tách công cụ lớp học, có trợ giúp và thẻ hiện hành. |
-| Dựng hình 3D | 7 | 8 | 9 | 9 | Giữ sáu khối. Hình chiếu có cạnh khuất, tên điểm và dấu vuông. Xoay, chọn góc và tải SVG ngay trên bảng. |
+| Dựng hình 3D | 7 | 8 | 9 | 9 | Giữ sáu khối. Hình chiếu có cạnh khuất, tên điểm và dấu vuông. Xoay, sửa đoạn và tải SVG. Tự dựng giao điểm đoạn với đoạn, đoạn với mặt phẳng và phần giao tuyến nằm trong khối. |
 | Phép dựng và thiết diện | 6 | 7 | 9 | 8 | Tách tám phép dựng, hướng dẫn theo thao tác, chặn chọn trùng và ba điểm thẳng hàng. Có làm lại và đặt lại mặt cắt. |
 | Nhập đề tiếng Việt | 6 | 5 | 8 | 7 | Bản cũ nhận cả văn bản lạ thành chóp mặc định. Nay báo khi không nhận dạng được và liệt kê chi tiết đã hiểu. Chỉ hỗ trợ các mẫu có sẵn. |
 | Bài giảng và lời giải | — | — | 9 | 8 | Sáu đề có gợi ý, ba bước giải và hình minh họa. Có thể mở riêng từng bước hoặc mở tất cả. Chưa có trình soạn bộ bài riêng. |
-| Bảng vẽ 2D | 6 | 7 | 8 | 8 | Giữ nắn nét, hình mẫu, lưới và trục. Bổ sung lưu trên thiết bị, làm lại và tải PNG. Bản vẽ dùng tọa độ theo kích cỡ bảng. |
+| Bảng vẽ 2D | 6 | 7 | 8 | 8 | Tự căn ô, lấy trung điểm, chia tỉ lệ, dựng vuông góc, sửa từng cạnh, xoay và tải PNG. Bản vẽ dùng tọa độ theo kích cỡ bảng. |
 | Lượng giác | 6 | 7 | 8 | 9 | Đường tròn và đồ thị sóng có chỗ riêng. Đã sửa đổi radian 360°, hiển thị số gần đúng và các giá trị đặc biệt. |
 | Đồ thị, giới hạn, tiếp tuyến | 6 | 6 | 8 | 8 | Bảng kết quả xuống dưới đồ thị trên điện thoại. Cảnh báo cú pháp, biến lạ và điểm không có tiếp tuyến hữu hạn. Ước lượng bằng cách lấy mẫu vẫn có giới hạn. |
 | Ghi chú và công thức | 5 | 5 | 8 | 9 | Đã bỏ đoạn minh họa bị tính như ghi chú. Ký hiệu nhanh, xem trước, sửa từng dòng, lưu cục bộ và xuất TXT. |
@@ -27,13 +27,15 @@ Trên 11 hạng mục có ở cả hai phiên bản, điểm giao diện tăng t
 
 ## Những gì đã thử
 
-- Kiểm thử toán và xử lý đề đạt 27/27. Các bài thử bao gồm sáu đề mẫu, cú pháp công thức, tính hình chiếu, thiết diện, nghiệm lượng giác, đạo hàm, giới hạn và biểu thức không hợp lệ.
+- Kiểm thử toán và xử lý đề đạt 38/38. Các bài thử bao gồm sáu đề mẫu, cú pháp công thức, tính hình chiếu, thiết diện, nghiệm lượng giác, đạo hàm, giới hạn và biểu thức không hợp lệ.
 - Dùng Chrome qua Playwright để thao tác cả năm thẻ. Đã thử tải tệp SVG, vẽ và hoàn tác, bút và laser, lưu lại sau khi tải trang, chọn bài, hiện lời giải, xem kết quả 24 câu và thoát trình chiếu khi trình duyệt từ chối toàn màn hình.
 - So sánh ảnh tại 375 × 812, 768 × 1024, 1440 × 900. Vùng xoay hình ở khung 375 px tăng từ 128 lên 433 px. Đã thử thêm cảm ứng giả lập, Tab, Enter, Esc, Ctrl+Z/Y, giảm chuyển động và 13 chiều rộng từ 320 đến 1920 px.
 - Không có lỗi JavaScript hoặc yêu cầu HTTP 4xx/5xx trong lượt chụp bản sửa. Không có vi phạm trong các quy tắc axe đã chạy ở 15 tổ hợp màn hình và một lượt chế độ tối. Chưa thử trên thiết bị di động thật hoặc trình đọc màn hình.
-- Bản dựng chạy trên máy cục bộ ở 1366 × 768 ghi nhận LCP 1,64 giây, CLS 0,003. Sự kiện tương tác dài nhất quan sát được là 160 ms. Mẫu này chưa đại diện cho INP hoặc tốc độ trên Vercel.
+- Bản dựng chạy trên máy cục bộ ở 1366 × 768 ghi nhận LCP 2,93 giây, CLS 0 khi đang chạy đồng thời các lượt thử trình duyệt. Sự kiện tương tác dài nhất quan sát được là 216 ms. Mẫu này chưa đại diện cho INP hoặc tốc độ trên Vercel.
 
 ## Giới hạn cần biết khi đứng lớp
+
+- Hai đoạn chỉ tạo điểm nếu giao nhau trên cả hai đoạn. Hai mặt phẳng có thể cho một giao tuyến. Trên bảng 2D, xoay một hình riêng lẻ giữ các điểm chia trên cạnh của hình. Các đoạn vẽ riêng vẫn độc lập. Dùng xoay cả bảng để giữ vị trí tương đối.
 
 - Kiểm tra lại nhãn đỉnh và dữ kiện khi nhập đề tự do. Sáu mô hình là hình minh họa, không tự đổi kích thước theo toàn bộ số đo trong đề. Lời giải được soạn cho sáu bài mẫu.
 - Đồ thị lấy mẫu số thực. Giá trị gần đúng có thể sai với hàm dao động nhanh, điểm kỳ dị hoặc chênh lệch quá nhỏ. Nên dùng lập luận toán học để kết luận.

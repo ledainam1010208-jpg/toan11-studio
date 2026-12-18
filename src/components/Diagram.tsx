@@ -13,6 +13,7 @@ import {
   vecScale,
   vecSub,
 } from '../geometry/visibility';
+import type { Segment3D } from '../geometry/intersections';
 import { computeCrossSection } from '../geometry/crossSection';
 
 interface Props {
@@ -26,6 +27,9 @@ interface Props {
   selected: string[];
   pick?: (id: string) => void;
   dark: boolean;
+  segments: Segment3D[];
+  activeSegment?: string;
+  chooseSegment?: (segment?: Segment3D) => void;
 }
 
 export function Diagram({
@@ -39,7 +43,11 @@ export function Diagram({
   selected,
   pick,
   dark,
+  segments,
+  activeSegment,
+  chooseSegment,
 }: Props) {
+  const start = useRef<{ x: number; y: number; segment?: Segment3D } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const controller = useRef<OrbitControls | null>(null);
   const [frame, setFrame] = useState<{ camera: OrthographicCamera; w: number; h: number }>();
@@ -68,7 +76,10 @@ export function Diagram({
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      const px = Math.max(10, Math.min((w - (w < 480 ? 64 : 140)) / 4.55, (h - 72) / 4.45));
+      const px = Math.max(
+        10,
+        Math.min((w - (w < 480 ? 64 : 140)) / 4.55, (h - (w < 681 ? 188 : 139)) / 4.45)
+      );
       camera.left = -w / (2 * px);
       camera.right = -camera.left;
       camera.top = h / (2 * px);
@@ -140,18 +151,13 @@ export function Diagram({
       case 'point_ratio':
         return null;
       case 'segment':
-        return line(it.from, it.to, c, it.dashed, 3);
+        return null;
       case 'perpendicular_line':
       case 'perpendicular_plane': {
         const foot = points[it.label];
         const [a, b] = it.kind === 'perpendicular_line' ? [it.lineA, it.lineB] : [it.planeA, it.planeB];
         const dest = vecLen(vecSub(foot, points[a])) > 0.1 ? a : b;
-        return (
-          <>
-            {line(it.from, it.label, c, false, 3)}
-            {right(foot, points[it.from], points[dest], c)}
-          </>
-        );
+        return <>{right(foot, points[it.from], points[dest], c)}</>;
       }
       case 'plane_highlight':
       case 'cross_section': {
@@ -205,7 +211,24 @@ export function Diagram({
   const font = w < 500 ? 19 : 24;
   return (
     <>
-      <div ref={host} className="orbit">
+      <div
+        ref={host}
+        className="orbit"
+        onPointerDownCapture={(e) => {
+          if (!e.isPrimary || e.button !== 0) {
+            start.current = null;
+            return;
+          }
+          const id = (e.target as Element).getAttribute('data-segment');
+          start.current = { x: e.clientX, y: e.clientY, segment: segments.find((s) => s.id === id) };
+        }}
+        onPointerCancel={() => (start.current = null)}
+        onPointerUpCapture={(e) => {
+          const down = start.current;
+          start.current = null;
+          if (down && Math.hypot(down.x - e.clientX, down.y - e.clientY) < 5) chooseSegment?.(down.segment);
+        }}
+      >
         <svg
           width="100%"
           height="100%"
@@ -234,17 +257,51 @@ export function Diagram({
               />
             );
           })}
-          {solid.edges.map(({ from, to }, i) => !visible[i] && line(from, to, hidden, true, 1.8))}
-          {solid.defaultAuxSegments?.map((s) =>
-            line(s.from, s.to, s.id === 'aux-so' ? orange : hidden, true, s.id === 'aux-so' ? 2.4 : 1.6)
-          )}
-          {solid.edges.map(({ from, to }, i) => visible[i] && line(from, to, edge))}
           {solid.defaultRightAngles?.map((r, i) => (
             <g key={i}>{right(points[r.vertex], points[r.a], points[r.b], orange)}</g>
           ))}
           {items.map((it) => (
             <g key={it.id}>{extra(it)}</g>
           ))}
+          {segments
+            .filter((s) => !s.hidden)
+            .map((s) => {
+              const rear = s.edgeIndex !== undefined && !visible[s.edgeIndex];
+              const baseColor =
+                s.kind === 'edge'
+                  ? rear
+                    ? hidden
+                    : edge
+                  : s.kind === 'aux'
+                    ? s.id === 'aux-so'
+                      ? orange
+                      : hidden
+                    : accent;
+              const stroke =
+                s.kind === 'aux' && !items.some((it) => it.kind === 'edge_style' && it.id === s.id)
+                  ? baseColor
+                  : s.color || baseColor;
+              return (
+                <g key={s.id}>
+                  {s.id === activeSegment && (
+                    <polyline
+                      fill="none"
+                      stroke={accent}
+                      strokeWidth="12"
+                      opacity=".26"
+                      points={path([points[s.from], points[s.to]])}
+                    />
+                  )}
+                  {line(
+                    s.from,
+                    s.to,
+                    stroke,
+                    s.dashed ?? rear,
+                    s.kind === 'drawn' || s.kind === 'trace' ? 3 : rear || s.kind === 'aux' ? 1.9 : 2.3
+                  )}
+                </g>
+              );
+            })}
           {focus.length === 2 && line(focus[0], focus[1], accent, false, 3.5)}
           {focus.length === 3 && (
             <polygon
@@ -255,44 +312,67 @@ export function Diagram({
               strokeWidth="2.5"
             />
           )}
-          {coords.map(({ id, x, y, dx, dy }) => {
-            const color = selected.includes(id)
-              ? '#f43f5e'
-              : id === 'O'
-                ? orange
-                : solid.vertices[id]
-                  ? edge
-                  : (items.find((it) => 'label' in it && it.label === id)?.color ?? accent);
-            return (
-              <g key={id}>
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={selected.includes(id) ? 7 : 5}
-                  fill={color}
-                  stroke={dot}
-                  strokeWidth="1.8"
-                />
-                {(labels || pick) && (
-                  <text
-                    x={x + dx}
-                    y={y + dy + font * 0.33}
-                    textAnchor="middle"
-                    fontFamily="Georgia,serif"
-                    fontStyle="italic"
-                    fontWeight="600"
-                    fontSize={font}
-                    paintOrder="stroke"
-                    stroke={dark ? '#1b2034' : '#fff'}
-                    strokeWidth="4"
-                    fill={dark ? '#fafaff' : '#222341'}
-                  >
-                    {id}
-                  </text>
-                )}
-              </g>
-            );
-          })}
+          {chooseSegment &&
+            segments
+              .filter((s) => !s.hidden)
+              .map((s) => (
+                <polyline
+                  key={s.id}
+                  data-segment={s.id}
+                  data-name={s.from + s.to}
+                  fill="none"
+                  points={path([points[s.from], points[s.to]])}
+                  stroke="transparent"
+                  strokeWidth={w < 500 ? 18 : 14}
+                  pointerEvents="stroke"
+                  cursor="pointer"
+                >
+                  <title>
+                    Chọn đoạn {s.from}
+                    {s.to}
+                  </title>
+                </polyline>
+              ))}
+          <g pointerEvents="none">
+            {coords.map(({ id, x, y, dx, dy }) => {
+              const color = selected.includes(id)
+                ? '#f43f5e'
+                : id === 'O'
+                  ? orange
+                  : solid.vertices[id]
+                    ? edge
+                    : (items.find((it) => 'label' in it && it.label === id)?.color ?? accent);
+              return (
+                <g key={id}>
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={selected.includes(id) ? 7 : 5}
+                    fill={color}
+                    stroke={dot}
+                    strokeWidth="1.8"
+                  />
+                  {(labels || pick) && (
+                    <text
+                      x={x + dx}
+                      y={y + dy + font * 0.33}
+                      textAnchor="middle"
+                      fontFamily="Georgia,serif"
+                      fontStyle="italic"
+                      fontWeight="600"
+                      fontSize={font}
+                      paintOrder="stroke"
+                      stroke={dark ? '#1b2034' : '#fff'}
+                      strokeWidth="4"
+                      fill={dark ? '#fafaff' : '#222341'}
+                    >
+                      {id}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
         </svg>
       </div>
       {pick &&
@@ -303,7 +383,7 @@ export function Diagram({
             key={id}
             aria-label={id}
             onClick={() => pick(id)}
-            style={{ left: x + dx * 0.75, top: y + dy * 0.75 }}
+            style={{ left: x + dx * 0.55, top: y + dy * 0.55 }}
           />
         ))}
       <svg className="axis" viewBox="-44 -44 88 88" aria-hidden="true">

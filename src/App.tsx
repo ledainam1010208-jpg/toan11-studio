@@ -95,6 +95,7 @@ export default function App() {
   function load(index: number) {
     reset();
     commit(sample(index));
+    if (tab === 'draw') navigate('geo');
   }
   function undo() {
     if (!past.length) return;
@@ -118,6 +119,7 @@ export default function App() {
       say('Đã dựng hình theo bài mẫu ' + (match + 1) + '.');
     } else if (parsed) {
       reset();
+      if (tab === 'draw') navigate('geo');
       commit({
         number: lessons.findIndex((l) => l.solid === parsed.solidId),
         text: board.text,
@@ -329,7 +331,13 @@ export default function App() {
           )}
           {visited.has('draw') && (
             <div hidden={tab !== 'draw'} className="surface">
-              <SketchPad2D theme={theme} />
+              <SketchPad2D
+                theme={theme}
+                color={color}
+                active={tab === 'draw'}
+                annotating={tool !== 'none'}
+                deactivate={() => activate('none')}
+              />
             </div>
           )}
           {visited.has('trig') && (
@@ -399,6 +407,7 @@ export default function App() {
               open={open}
               close={() => toggle(false)}
               geometry={tab === 'geo'}
+              drawing={tab === 'draw'}
               send={(text) => {
                 sendExpr({ text });
                 navigate('graph');
@@ -421,7 +430,12 @@ export default function App() {
         </p>
         <p>
           Kéo hình để xoay, kéo chuột phải để dịch chuyển. Chọn một phép dựng rồi chạm các đỉnh theo thứ tự.
-          Đổi màu trước khi dựng hoặc viết.
+          Chạm một đoạn để đổi màu, chia tỉ lệ hoặc xóa. Cạnh của khối có thể ẩn rồi bật lại trong Tùy chỉnh
+          hiển thị.
+        </p>
+        <p>
+          Trên Bảng vẽ, bật Căn ô để bắt điểm vào lưới. Dùng Chọn đoạn để kéo cả hình, sửa riêng một cạnh
+          hoặc xoay hình. Chọn Đề 3D để nhập đề và chuyển sang mô hình.
         </p>
         <p>
           Hình dựng, ghi chú, bảng vẽ và kết quả luyện tập lưu trong trình duyệt này. Mực chú thích tạm thời
@@ -431,7 +445,7 @@ export default function App() {
           P: 'Bút chú thích',
           L: 'Đèn laser',
           C: 'Xóa mực chú thích',
-          'Ctrl + Z / Y': 'Hoàn tác / Làm lại trên hình 3D',
+          'Ctrl + Z / Y': 'Hoàn tác / Làm lại trên hình 3D và bảng vẽ',
           F: 'Trình chiếu',
           Esc: 'Thoát công cụ hoặc trình chiếu',
         }).map(([k, v]) => (

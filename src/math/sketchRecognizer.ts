@@ -44,7 +44,7 @@ function dist(a: Pt2D, b: Pt2D): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function pointToSegmentDist(p: Pt2D, a: Pt2D, b: Pt2D): number {
+export function pointToSegmentDist(p: Pt2D, a: Pt2D, b: Pt2D): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;

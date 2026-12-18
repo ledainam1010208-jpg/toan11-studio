@@ -59,7 +59,7 @@ try {
   });
   await phone.goto(url);
   await phone.getByRole('button', { name: 'Trung điểm' }).tap();
-  await phone.getByRole('button', { name: 'B', exact: true }).tap();
+  await phone.getByRole('button', { name: 'S', exact: true }).tap();
   await phone.getByRole('button', { name: 'D', exact: true }).tap();
   assert.equal(await phone.locator('.orbit text').count(), 7);
   await phone.getByRole('button', { name: 'Xong' }).tap();

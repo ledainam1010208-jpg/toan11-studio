@@ -1,3 +1,4 @@
+import { GeometryFormulas } from './GeometryFormulas';
 import { useRef, useState } from 'react';
 import { Download, Plus, Trash2 } from 'lucide-react';
 import { MATH_QUICK_SYMBOLS } from '../math/shorthand';
@@ -52,6 +53,7 @@ export function EquationScratchpad() {
           </button>
         ))}
       </div>
+      <GeometryFormulas notes insert={insert} />
       <textarea
         ref={ref}
         aria-label="Nội dung ghi chú"

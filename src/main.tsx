@@ -9,3 +9,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 import './responsive.css';
+
+import './drawing.css';
